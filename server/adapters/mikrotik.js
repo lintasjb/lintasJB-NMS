@@ -12,10 +12,12 @@ const TRANSPORT_TTL = 10 * 60 * 1000;
 const transportCache = new Map();
 
 function cleanHost(host) {
-  return String(host || '')
+  const value = String(host || '')
     .trim()
     .replace(/^[a-z][a-z0-9+.-]*:\/\//i, '')
     .replace(/\/.*$/, '');
+  const withPort = value.match(/^(.*?):(\d+)$/);
+  return withPort && !value.startsWith('[') ? withPort[1] : value;
 }
 
 function origin(router) {

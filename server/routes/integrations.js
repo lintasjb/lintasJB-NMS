@@ -940,15 +940,21 @@ router.post(
       save();
       res.json(result);
     } catch (err) {
+      let message = String(err.message || 'RouterOS tidak dapat dihubungi.');
+      if (/ENOTFOUND|getaddrinfo|EAI_AGAIN/i.test(message)) {
+        message = `Host ${config.host} tidak ditemukan. Periksa DNS/DDNS atau gunakan IP publik.`;
+      } else if (/Timeout|menunggu balasan/i.test(message)) {
+        message = `Server terhubung ke ${config.host}:${config.port}, tetapi RouterOS tidak menjawab. Periksa port forwarding ke API (8728/8729) atau REST (80/443), serta service api/www di RouterOS.`;
+      }
       router.lastPollAt = new Date().toISOString();
-      router.lastResult = { ok: false, message: err.message, transport: config.transport || 'auto' };
+      router.lastResult = { ok: false, message, transport: config.transport || 'auto' };
       db.cache.routers[router.id] = {
         ...(db.cache.routers[router.id] || {}),
         at: new Date().toISOString(),
-        error: err.message,
+        error: message,
       };
       save();
-      res.status(502).json({ ok: false, message: err.message });
+      res.status(502).json({ ok: false, message });
     }
   })
 );
