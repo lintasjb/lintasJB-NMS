@@ -909,7 +909,13 @@ router.post(
       const result = await mikrotik.testConnection(config);
       res.json(result);
     } catch (err) {
-      res.status(502).json({ ok: false, message: err.message });
+      let message = String(err.message || 'RouterOS tidak dapat dihubungi.');
+      if (/ENOTFOUND|getaddrinfo|EAI_AGAIN/i.test(message)) {
+        message = `Host ${host} tidak ditemukan. Periksa DNS/DDNS atau gunakan IP publik.`;
+      } else if (/Timeout|menunggu balasan/i.test(message)) {
+        message = `Server terhubung ke ${host}:${config.port}, tetapi RouterOS tidak menjawab. Periksa port forwarding ke API (8728/8729) atau REST (80/443), serta service api/www dan allowed address di RouterOS.`;
+      }
+      res.status(502).json({ ok: false, message });
     }
   })
 );
