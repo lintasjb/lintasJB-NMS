@@ -16,13 +16,22 @@ export function oltConfig(olt, override = {}) {
   let sshPrivateKey = override.sshPrivateKey || merged.sshPrivateKey || '';
   if (!sshPrivateKey && merged.sshKeyEnc) sshPrivateKey = unseal(merged.sshKeyEnc);
 
+  // Host boleh diketik sebagai "host:port"; pisahkan agar URL tidak menjadi
+  // "http://host:port:port" (penyebab error Invalid URL pada OLT lama).
+  const rawHost = String(merged.host || '').trim();
+  const withPort = rawHost.match(/^(.*?):(\d+)$/);
+  const cleanHost = withPort && !rawHost.startsWith('[') ? withPort[1] : rawHost;
+  const protocol = String(merged.protocol || 'http').toLowerCase();
+  const fallbackPort = protocol === 'ssh' || protocol === 'cli' ? 22 : protocol === 'snmp' ? 161 : protocol === 'rest' ? 443 : 80;
+
   return {
     ...merged,
+    host: cleanHost,
     password: password || '',
     sshPrivateKey: sshPrivateKey || '',
     sshKeyPassphrase: override.sshKeyPassphrase || (merged.sshPassEnc ? unseal(merged.sshPassEnc) : ''),
-    port: Number(merged.port) || (merged.protocol === 'ssh' ? 22 : merged.protocol === 'snmp' ? 161 : 80),
-    protocol: String(merged.protocol || 'http').toLowerCase(),
+    port: Number(merged.port) || (withPort ? Number(withPort[2]) : fallbackPort),
+    protocol,
   };
 }
 

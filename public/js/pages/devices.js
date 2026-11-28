@@ -93,7 +93,7 @@ function openOltModal({ olt = null } = {}) {
       <div class="form-section">
         <div class="form-section__title">${icon('globe')} Koneksi manajemen</div>
         <div class="grid-3">
-          ${field('Host / IP', `<input name="host" value="${esc(olt?.host || '')}" placeholder="10.10.0.2" required />`)}
+          ${field('Host / IP', `<input name="host" value="${esc(olt?.host || '')}" placeholder="10.10.0.2" required />`, 'Tulis host/IP tanpa port. Isi port di kolom terpisah.')}
           ${field('Protokol', select('protocol', [
             { value: 'http', label: 'HTTP Web UI' },
             { value: 'rest', label: 'REST / HTTPS' },

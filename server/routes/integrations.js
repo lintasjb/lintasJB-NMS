@@ -405,7 +405,9 @@ function oltFromBody(db, body, project, existing = null) {
   const vendor = String(body.vendor || existing?.vendor || 'hioso');
   if (!VENDORS.includes(vendor)) throw httpError(400, 'Vendor OLT tidak didukung.');
   const name = cleanText(body.name ?? existing?.name, 120);
-  const host = cleanText(body.host ?? existing?.host, 120);
+  const rawHost = cleanText(body.host ?? existing?.host, 120);
+  const parsedHost = splitHost(rawHost);
+  const host = cleanText(parsedHost.host, 120);
   if (!name) throw httpError(400, 'Nama OLT wajib diisi.');
   if (!host) throw httpError(400, 'Host/IP OLT wajib diisi.');
   const protocol = String(body.protocol || existing?.protocol || 'http');
@@ -424,7 +426,7 @@ function oltFromBody(db, body, project, existing = null) {
     vendor,
     model: cleanText(body.model ?? existing?.model, 80),
     host,
-    port: clampNumber(body.port ?? existing?.port, 1, 65535, defaultPort),
+    port: clampNumber(body.port ?? parsedHost.port ?? existing?.port, 1, 65535, defaultPort),
     protocol,
     tls: Boolean(body.tls ?? existing?.tls),
     username: cleanText(body.username ?? existing?.username, 100),
@@ -583,6 +585,16 @@ router.post(
     if (!olt) throw httpError(404, 'OLT tidak ditemukan.');
     const config = oltConfig(olt, req.body || {});
     const result = await hioso.testConnection(config);
+    if (!result.ok && result.message) {
+      const detail = String(result.message);
+      if (/ENOTFOUND|getaddrinfo|EAI_AGAIN/i.test(detail)) {
+        result.message = `Host ${config.host} tidak ditemukan. Periksa DNS/DDNS atau gunakan IP publik yang bisa dijangkau server.`;
+      } else if (/Invalid URL/i.test(detail)) {
+        result.message = `Alamat OLT tidak valid (${config.host}:${config.port}). Isi kolom Host tanpa port, lalu isi Port terpisah.`;
+      } else if (/Timeout/i.test(detail)) {
+        result.message = `Server tidak dapat mencapai ${config.host}:${config.port}. Periksa port forwarding/firewall/VLAN akses management OLT.`;
+      }
+    }
     olt.lastPollAt = new Date().toISOString();
     olt.lastResult = result;
     save();
