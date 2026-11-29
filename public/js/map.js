@@ -256,6 +256,23 @@ export function createMap(container, options = {}) {
       });
       casing.addTo(layers.cables);
 
+      const GLOW_TYPES = new Set(['glow', 'glowflow', 'comet', 'laser', 'rainbow', 'breath']);
+      if (GLOW_TYPES.has(anim) && !fault && cable.status !== 'planned' && cable.status !== 'decommissioned') {
+        const haloClass = ['cable-glow-halo', ['glow', 'glowflow', 'breath'].includes(anim) ? 'cable-glow-breath' : '']
+          .filter(Boolean).join(' ');
+        const halo = L.polyline(cable.path, {
+          pane: 'cablesPane',
+          color,
+          weight: weight + 9,
+          opacity: 0.22,
+          lineCap: 'round',
+          interactive: false,
+          className: haloClass,
+        });
+        halo.addTo(layers.cables);
+        halo.getElement?.()?.style.setProperty('--cable-color', color);
+      }
+
       const classes = cableAnimClasses(anim, { reverse, fault: Boolean(fault) }).split(' ');
       if (cable.status === 'planned' || cable.status === 'decommissioned') classes.push('cable-dim');
 

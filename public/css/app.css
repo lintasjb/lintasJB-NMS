@@ -1558,3 +1558,14 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance
 .popup-kv { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; border-bottom: 1px solid rgba(29,44,67,.45); }
 .popup-kv span { color: var(--dim); font-size: 9.5px; white-space: nowrap; }
 .popup-kv b { font-size: 10.5px; text-align: right; font-weight: 600; }
+
+/* Halo cahaya kabel — kompatibel dengan browser mobile (tanpa filter SVG) */
+.cable-glow-halo { stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.cable-glow-breath { animation: haloBreath 2.6s ease-in-out infinite; }
+@keyframes haloBreath { 0%, 100% { opacity: .14; } 50% { opacity: .34; } }
+.map-canvas.no-anim .cable-glow-halo { display: none; }
+.map-canvas.map-moving .cable-glow-breath { animation: none; }
+@media (max-width: 640px) {
+  .cable-glow-halo { stroke-opacity: .32 !important; }
+  .cable-glow-breath { animation-duration: 3.2s; }
+}
