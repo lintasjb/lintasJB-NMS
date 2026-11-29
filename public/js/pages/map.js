@@ -368,6 +368,15 @@ export async function render(view) {
   ctl = createMap(canvas, {
     onNode: (node) => openNodeDrawer(node),
     onSpliceEdit: (splice) => openSpliceModal(splice),
+    onCableColor: canEditNodes
+      ? async (id, color) => {
+          try {
+            await api.put(`/cables/${id}`, { projectId: state.projectId, color });
+            toast.success('Warna kabel diperbarui', 'Warna baru sudah tersimpan.');
+            requestRefresh();
+          } catch (err) { errorToast(err); }
+        }
+      : undefined,
     onNodeMove: async (id, latlng) => {
       try {
         await api.put(`/nodes/${id}`, { projectId: state.projectId, lat: latlng.lat, lng: latlng.lng });

@@ -46,6 +46,7 @@ dan MikroTik RouterOS dalam satu dashboard realtime.
 - **Pindahkan titik node** langsung di Live Map: aktifkan tombol *Pindahkan titik node*, lalu seret
   marker ke lokasi baru. Koordinat disimpan otomatis (khusus superadmin/admin/operator).
 - **Rute kabel** dengan gambar polyline di peta, panjang geodesic otomatis, jumlah core, dan utilisasi.
+  Warna kabel bisa diganti langsung dari popup kabel di Live Map (superadmin/admin/operator).
   Menggambar rute mendukung banyak titik lewat tap di layar sentuh; geser jari tetap dipakai untuk
   menggeser peta dan tidak menambah titik.
 - Marker gangguan berdenyut, overlay peringatan, sorotan kabel putus, dan efek suara alarm.
