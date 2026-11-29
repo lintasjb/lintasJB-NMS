@@ -194,8 +194,12 @@ export function openCableModal({ cable = null, fromNodeId = '', toNodeId = '', p
         <label class="check mt-2"><input type="checkbox" name="reverse" ${reverse ? 'checked' : ''}/><span>Arah animasi terbalik (B → A)</span></label>
         <div class="swatch-row mt-3" data-swatches>
           ${PALETTE.map((c) => `<button type="button" class="swatch ${c.toLowerCase() === String(color).toLowerCase() ? 'active' : ''}" style="background:${c}" data-color="${c}" title="${c}"></button>`).join('')}
-          <input type="color" name="color" value="${esc(color)}" style="width:34px;height:26px;padding:0;border:0;background:transparent" title="Warna kustom" />
         </div>
+        <div class="grid-2 mt-2">
+          <label class="field"><span>Pilih warna kustom</span><input type="color" name="color" value="${esc(color)}" style="width:100%;height:36px;padding:2px" /></label>
+          <label class="field"><span>Kode warna (HEX)</span><input name="colorHex" value="${esc(color)}" maxlength="7" placeholder="#22d3ee" spellcheck="false" /></label>
+        </div>
+        <small class="muted" style="display:block;margin-top:5px">Klik palet atau isi kode HEX sendiri, misalnya <span class="mono">#ff5500</span>. Pratinjau di bawah langsung mengikuti warna.</small>
         <div class="anim-preview mt-2" data-anim-preview></div>
       </div>
       <div class="form-section">
@@ -219,6 +223,7 @@ export function openCableModal({ cable = null, fromNodeId = '', toNodeId = '', p
     onMount(ui, root) {
       const form = root.querySelector('#cable-form');
       const colorInput = form.querySelector('[name="color"]');
+      const hexInput = form.querySelector('[name="colorHex"]');
       const speedInput = form.querySelector('[name="speed"]');
       const speedLabel = root.querySelector('[data-speed-label]');
       const typeSelect = form.querySelector('[name="type"]');
@@ -253,23 +258,32 @@ export function openCableModal({ cable = null, fromNodeId = '', toNodeId = '', p
         </svg>`;
       };
 
+      const syncColor = (value) => {
+        const v = String(value || '').toLowerCase();
+        colorInput.value = v;
+        hexInput.value = v;
+        root.querySelectorAll('[data-swatches] .swatch').forEach((s) => s.classList.toggle('active', s.dataset.color.toLowerCase() === v));
+        updatePreview();
+      };
+
       root.querySelector('[data-swatches]').addEventListener('click', (event) => {
         const btn = event.target.closest('[data-color]');
         if (!btn) return;
-        colorInput.value = btn.dataset.color;
-        root.querySelectorAll('[data-swatches] .swatch').forEach((s) => s.classList.toggle('active', s === btn));
-        updatePreview();
+        syncColor(btn.dataset.color);
       });
-      colorInput.addEventListener('input', updatePreview);
+      colorInput.addEventListener('input', () => syncColor(colorInput.value));
+      hexInput.addEventListener('input', () => {
+        const raw = hexInput.value.trim();
+        const withHash = raw.startsWith('#') ? raw : `#${raw}`;
+        if (/^#[0-9a-fA-F]{6}$/.test(withHash)) syncColor(withHash);
+      });
       speedInput.addEventListener('input', () => { speedLabel.textContent = `${Number(speedInput.value).toFixed(1)}×`; updatePreview(); });
       animSelect.addEventListener('change', updatePreview);
       reverseInput.addEventListener('change', updatePreview);
       typeSelect.addEventListener('change', () => {
         const suggested = cableMeta(typeSelect.value).color;
         if (!editing) {
-          colorInput.value = suggested;
-          root.querySelectorAll('[data-swatches] .swatch').forEach((s) => s.classList.toggle('active', s.dataset.color.toLowerCase() === suggested.toLowerCase()));
-          updatePreview();
+          syncColor(suggested);
         }
       });
       form.querySelector('[name="fromNodeId"]').addEventListener('change', updateInfo);
@@ -301,7 +315,7 @@ export function openCableModal({ cable = null, fromNodeId = '', toNodeId = '', p
           fromNodeId: values.fromNodeId || null,
           toNodeId: values.toNodeId || null,
           path: finalPath,
-          color: values.color,
+          color: /^#[0-9a-fA-F]{6}$/.test(String(values.colorHex || '')) ? values.colorHex : values.color,
           animation: { type: values.animationType, speed: Number(values.speed), reverse: values.reverse },
           fiberCount: Number(values.fiberCount) || 0,
           usedFibers: Number(values.usedFibers) || 0,
