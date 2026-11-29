@@ -1569,12 +1569,3 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance
   .cable-glow-halo { stroke-opacity: .32 !important; }
   .cable-glow-breath { animation-duration: 3.2s; }
 }
-
-/* Pemilih warna kabel dari popup peta */
-.popup-color { margin-top: 8px; }
-.popup-color > span { font-size: 9.5px; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
-.popup-swatches { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
-.popup-swatch { width: 22px; height: 22px; border-radius: 6px; border: 2px solid transparent; cursor: pointer; padding: 0; flex: none; }
-.popup-swatch:hover { transform: translateY(-1px); }
-.popup-swatch.active { border-color: #fff; box-shadow: 0 0 0 2px rgba(34,211,238,.7); }
-@media (max-width: 640px) { .popup-swatch { width: 28px; height: 28px; } }

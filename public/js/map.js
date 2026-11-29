@@ -1,6 +1,6 @@
 /* lintasJB NMS — Leaflet map engine */
 import { state, faultForCable, faultForNode } from './state.js';
-import { esc, icon, nodeMeta, cableMeta, fmt, NODE_STATUS, statusPill, cableAnimClasses, PALETTE } from './ui.js';
+import { esc, icon, nodeMeta, cableMeta, fmt, NODE_STATUS, statusPill, cableAnimClasses } from './ui.js';
 import { pointAtDistance, pathLength } from './geo.js';
 
 const L = window.L;
@@ -156,10 +156,8 @@ export function createMap(container, options = {}) {
    * Elemen popup-nya sendiri stabil, jadi delegation di sini aman.
    */
   function bindPopupAction(popupEl, selector, handler) {
-    if (!popupEl) return;
-    const bound = popupEl._nmsBoundActions || (popupEl._nmsBoundActions = new Set());
-    if (bound.has(selector)) return;
-    bound.add(selector);
+    if (!popupEl || popupEl.dataset.actionBound === '1') return;
+    popupEl.dataset.actionBound = '1';
     popupEl.addEventListener('click', (event) => {
       const trigger = event.target.closest?.(selector);
       if (!trigger) return;
@@ -191,10 +189,6 @@ export function createMap(container, options = {}) {
         <span>${fmt.km(cable.lengthM)}</span><span>${Number(cable.fiberCount) || 0} core</span>
         ${fault ? '<span style="color:#ff7f95">GANGGUAN</span>' : ''}
       </div>
-      ${opts.onCableColor ? `<div class="popup-color">
-        <span>Warna kabel</span>
-        <div class="popup-swatches">${PALETTE.map((c) => `<button type="button" class="popup-swatch ${String(c).toLowerCase() === String(cable.color || '').toLowerCase() ? 'active' : ''}" style="background:${c}" data-cable-color="${c}" title="${c}" aria-label="Warna ${c}"></button>`).join('')}</div>
-      </div>` : ''}
       <button class="btn btn-xs btn-primary" style="margin-top:9px" data-open-cable="${esc(cable.id)}">Detail kabel</button>
     </div>`;
   }
@@ -317,24 +311,17 @@ export function createMap(container, options = {}) {
           return;
         }
         if (routeEditState) { setTimeout(() => map.closePopup(), 0); return; }
-        if (!pickState && !drawState && !opts.onCableColor) opts.onCable?.(cable);
+        if (!pickState && !drawState) opts.onCable?.(cable);
       };
       line.on('click', open);
       hit.on('click', open);
       line.bindPopup(cablePopup(cable), { maxWidth: 290 });
       line.on('popupopen', (event) => {
-        const popupEl = event.popup.getElement();
-        bindPopupAction(popupEl, '[data-open-cable]', (btn) => {
+        bindPopupAction(event.popup.getElement(), '[data-open-cable]', (btn) => {
           const target = state.cables.find((c) => c.id === btn.dataset.openCable);
           if (!target) return;
           line.closePopup();
           opts.onCable?.(target);
-        });
-        bindPopupAction(popupEl, '[data-cable-color]', (btn) => {
-          const target = state.cables.find((c) => c.id === cable.id);
-          if (!target) return;
-          line.closePopup();
-          opts.onCableColor?.(target.id, btn.dataset.cableColor);
         });
       });
       hit.bindTooltip(
