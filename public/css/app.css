@@ -1569,3 +1569,9 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance
   .cable-glow-halo { stroke-opacity: .32 !important; }
   .cable-glow-breath { animation-duration: 3.2s; }
 }
+
+/* Picker warna internal (tidak bergantung pada dialog native HP) */
+.native-color { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.custom-color-panel { border: 1px solid var(--line-strong); border-radius: 10px; padding: 10px; margin-top: 8px; background: var(--bg-2); }
+.cc-preview { height: 34px; border-radius: 8px; margin-top: 8px; border: 1px solid var(--line-strong); background: #22d3ee; }
+.custom-color-panel input[type="range"] { width: 100%; }

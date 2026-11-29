@@ -13,6 +13,36 @@ export function requestRefresh() {
   document.dispatchEvent(new CustomEvent('nms:refresh'));
 }
 
+function hslToHex(h, s, l) {
+  const sn = Number(s) / 100;
+  const ln = Number(l) / 100;
+  const k = (n) => (n + Number(h) / 30) % 12;
+  const a = sn * Math.min(ln, 1 - ln);
+  const f = (n) => ln - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  return `#${[f(0), f(8), f(4)].map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('')}`;
+}
+
+function hexToHsl(hex) {
+  const value = String(hex || '').replace('#', '');
+  if (!/^[0-9a-fA-F]{6}$/.test(value)) return { h: 190, s: 90, l: 60 };
+  const r = parseInt(value.slice(0, 2), 16) / 255;
+  const g = parseInt(value.slice(2, 4), 16) / 255;
+  const b = parseInt(value.slice(4, 6), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0;
+  if (d) {
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h = (h * 60 + 360) % 360;
+  }
+  const l = (max + min) / 2;
+  const s = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+  return { h: Math.round(h), s: Math.round(s * 100), l: Math.round(l * 100) };
+}
+
 const nodeOptions = (selected, includeEmpty = true, skipId = '') => {
   const groups = [
     ['pop', 'POP'], ['router', 'Router'], ['server', 'Server'], ['olt', 'OLT'],
@@ -196,10 +226,18 @@ export function openCableModal({ cable = null, fromNodeId = '', toNodeId = '', p
           ${PALETTE.map((c) => `<button type="button" class="swatch ${c.toLowerCase() === String(color).toLowerCase() ? 'active' : ''}" style="background:${c}" data-color="${c}" title="${c}"></button>`).join('')}
         </div>
         <div class="grid-2 mt-2">
-          <label class="field"><span>Pilih warna kustom</span><input type="color" name="color" value="${esc(color)}" style="width:100%;height:36px;padding:2px" /></label>
+          <label class="field"><span>Warna kustom</span><button type="button" class="btn btn-xs btn-soft" data-open-picker>${icon('palette')} Buka picker warna</button><input type="color" name="color" value="${esc(color)}" class="native-color" aria-hidden="true" /></label>
           <label class="field"><span>Kode warna (HEX)</span><input name="colorHex" value="${esc(color)}" maxlength="7" placeholder="#22d3ee" spellcheck="false" /></label>
         </div>
-        <small class="muted" style="display:block;margin-top:5px">Klik palet atau isi kode HEX sendiri, misalnya <span class="mono">#ff5500</span>. Pratinjau di bawah langsung mengikuti warna.</small>
+        <div class="custom-color-panel hidden" data-color-panel>
+          <div class="row row--between"><b style="font-size:11px">Picker warna</b><button type="button" class="btn btn-xs btn-soft" data-close-picker>Tutup</button></div>
+          <div class="cc-preview" data-cc-preview></div>
+          <label class="field mt-2"><span>Rona (Hue)</span><input type="range" min="0" max="360" step="1" data-cc-hue /></label>
+          <label class="field"><span>Saturasi</span><input type="range" min="0" max="100" step="1" data-cc-sat /></label>
+          <label class="field"><span>Kecerahan</span><input type="range" min="0" max="100" step="1" data-cc-light /></label>
+          <button type="button" class="btn btn-xs btn-primary mt-2" data-cc-apply>${icon('check')} Pakai warna ini</button>
+        </div>
+        <small class="muted" style="display:block;margin-top:5px">Klik palet, buka picker warna, atau isi kode HEX sendiri. Pratinjau langsung mengikuti warna.</small>
         <div class="anim-preview mt-2" data-anim-preview></div>
       </div>
       <div class="form-section">
@@ -276,6 +314,33 @@ export function openCableModal({ cable = null, fromNodeId = '', toNodeId = '', p
         const raw = hexInput.value.trim();
         const withHash = raw.startsWith('#') ? raw : `#${raw}`;
         if (/^#[0-9a-fA-F]{6}$/.test(withHash)) syncColor(withHash);
+      });
+
+      const pickerPanel = root.querySelector('[data-color-panel]');
+      const ccHue = pickerPanel?.querySelector('[data-cc-hue]');
+      const ccSat = pickerPanel?.querySelector('[data-cc-sat]');
+      const ccLight = pickerPanel?.querySelector('[data-cc-light]');
+      const ccPreview = pickerPanel?.querySelector('[data-cc-preview]');
+      const refreshPicker = () => {
+        if (!ccPreview) return;
+        const hex = hslToHex(ccHue.value, ccSat.value, ccLight.value);
+        ccPreview.style.background = hex;
+        ccPreview.dataset.hex = hex;
+      };
+      root.querySelector('[data-open-picker]')?.addEventListener('click', () => {
+        if (!pickerPanel) return;
+        const hsl = hexToHsl(colorInput.value);
+        ccHue.value = hsl.h;
+        ccSat.value = hsl.s;
+        ccLight.value = hsl.l;
+        refreshPicker();
+        pickerPanel.classList.remove('hidden');
+      });
+      root.querySelector('[data-close-picker]')?.addEventListener('click', () => pickerPanel?.classList.add('hidden'));
+      [ccHue, ccSat, ccLight].forEach((el) => el?.addEventListener('input', refreshPicker));
+      pickerPanel?.querySelector('[data-cc-apply]')?.addEventListener('click', () => {
+        syncColor(ccPreview?.dataset.hex || colorInput.value);
+        pickerPanel.classList.add('hidden');
       });
       speedInput.addEventListener('input', () => { speedLabel.textContent = `${Number(speedInput.value).toFixed(1)}×`; updatePreview(); });
       animSelect.addEventListener('change', updatePreview);
