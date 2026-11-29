@@ -30,8 +30,9 @@ dan MikroTik RouterOS dalam satu dashboard realtime.
 ## Fitur
 
 ### Peta & visualisasi
-- **Live Map** Leaflet dengan 10 pilihan basemap (Esri Dark/Light/Imagery/Topo/Street/National
-  Geographic, OpenStreetMap, OpenTopoMap, Humanitarian, kanvas kosong) dan dukungan tile kustom.
+- **Live Map** Leaflet dengan 12 pilihan basemap (Esri Dark/Light/Imagery/Topo/Street/National
+  Geographic, **Google Satellite & Google Satellite Hybrid**, OpenStreetMap, OpenTopoMap,
+  Humanitarian, kanvas kosong) dan dukungan tile kustom.
 - Basemap bawaan memakai penyedia **tanpa API key**; id Carto lama dimigrasikan otomatis agar
   peta tidak lagi menampilkan watermark “API KEY REQUIRED”.
 - Zoom tile dibatasi pada zoom asli penyedia (Esri Imagery 18, Esri Topo/Street 16). Di atas itu
