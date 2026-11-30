@@ -258,14 +258,15 @@ export function createMap(container, options = {}) {
             if (upLabel) upLabel.textContent = 'Uptime router';
             if (resultEl) resultEl.textContent = 'Mengambil info dari router…';
             try {
-              const info = await opts.onRouterInfo?.(node.id, value.slice(7));
+              const host = popupEl.querySelector('[data-ping-host]')?.value.trim();
+              const info = await opts.onRouterInfo?.(node.id, value.slice(7), host);
               if (!info) return;
               if (ipEl) ipEl.textContent = info.ip || '—';
-              if (upEl) upEl.textContent = info.routerUptime || '—';
+              if (upEl) upEl.textContent = info.uptimeText || info.routerUptime || '—';
               const hostInput = popupEl.querySelector('[data-ping-host]');
               if (hostInput && info.ip) hostInput.value = info.ip;
               if (resultEl) {
-                resultEl.innerHTML = `<span class="${info.ip ? 'text-ok' : 'text-warn'}">${esc(info.router || 'Router')}: ${info.ip ? `IP ${esc(info.ip)}` : 'IP tidak ditemukan di DHCP lease'} · uptime ${esc(info.routerUptime || '-')}</span>`;
+                resultEl.innerHTML = `<span class="${info.ip ? 'text-ok' : 'text-warn'}">${esc(info.router || 'Router')}: ${info.ip ? `IP ${esc(info.ip)}` : 'IP tidak ditemukan di DHCP lease'} · uptime ${esc(info.uptimeText || info.routerUptime || '-')}</span>`;
               }
             } catch (err) {
               if (resultEl) resultEl.textContent = err?.message || 'Gagal mengambil info router.';

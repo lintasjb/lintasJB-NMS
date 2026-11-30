@@ -67,6 +67,7 @@ router.get(
     const node = (db.nodes || []).find((n) => n.id === req.params.id);
     if (!node) throw httpError(404, 'Node tidak ditemukan.');
     const routerId = cleanText(req.query.routerId, 80);
+    const hostQuery = cleanText(req.query.host, 253);
     const candidates = (db.routers || []).filter(
       (r) => r.enabled !== false && (!routerId || r.id === routerId)
     );
@@ -80,6 +81,7 @@ router.get(
         node.genieacsSerial,
         node.code,
         node.name,
+        hostQuery,
       ]);
       res.json({ ok: true, router: targetRouter.name, ...info });
     } catch (err) {
