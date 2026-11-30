@@ -156,8 +156,10 @@ export function createMap(container, options = {}) {
    * Elemen popup-nya sendiri stabil, jadi delegation di sini aman.
    */
   function bindPopupAction(popupEl, selector, handler) {
-    if (!popupEl || popupEl.dataset.actionBound === '1') return;
-    popupEl.dataset.actionBound = '1';
+    if (!popupEl) return;
+    const bound = popupEl._nmsBoundActions || (popupEl._nmsBoundActions = new Set());
+    if (bound.has(selector)) return;
+    bound.add(selector);
     popupEl.addEventListener('click', (event) => {
       const trigger = event.target.closest?.(selector);
       if (!trigger) return;
@@ -179,6 +181,13 @@ export function createMap(container, options = {}) {
       </div>
       <div class="row" style="margin-top:8px;gap:6px">${statusPill(node.status)}<span class="muted" style="font-size:9.5px">${esc(node.address || '')}</span></div>
       ${optical}
+      ${opts.onPingNode ? `<div class="popup-ping" style="margin-top:8px">
+        <div class="row" style="gap:6px">
+          <input type="text" data-ping-host value="${esc(node.properties?.ip || node.ip || '')}" placeholder="IP/host perangkat" style="flex:1;min-width:0;height:28px;font-size:10.5px" />
+          <button type="button" class="btn btn-xs btn-soft" data-ping-run>${icon('activity')} Ping</button>
+        </div>
+        <div class="muted" style="font-size:9.5px;margin-top:4px" data-ping-result></div>
+      </div>` : ''}
       <button class="btn btn-xs btn-primary" style="margin-top:9px" data-open-node="${esc(node.id)}">Detail node</button>
     </div>`;
   }
@@ -220,11 +229,31 @@ export function createMap(container, options = {}) {
       });
       marker.bindPopup(nodePopup(node), { closeButton: true, offset: [0, -12], maxWidth: 280 });
       marker.on('popupopen', (event) => {
-        bindPopupAction(event.popup.getElement(), '[data-open-node]', (btn) => {
+        const popupEl = event.popup.getElement();
+        bindPopupAction(popupEl, '[data-open-node]', (btn) => {
           const target = state.nodes.find((n) => n.id === btn.dataset.openNode);
           if (!target) return;
           marker.closePopup();
           opts.onNode?.(target);
+        });
+        bindPopupAction(popupEl, '[data-ping-run]', async () => {
+          const hostInput = popupEl.querySelector('[data-ping-host]');
+          const resultEl = popupEl.querySelector('[data-ping-result]');
+          const host = hostInput?.value.trim();
+          if (!host) {
+            if (resultEl) resultEl.textContent = 'Isi IP/host perangkat terlebih dahulu.';
+            return;
+          }
+          if (resultEl) resultEl.textContent = 'Menjalankan ping…';
+          try {
+            const res = await opts.onPingNode?.(node.id, host);
+            if (!res) return;
+            if (resultEl) {
+              resultEl.innerHTML = `<b class="${res.reachable ? 'text-ok' : 'text-danger'}">${res.reachable ? 'Balasan diterima' : 'Tidak ada balasan'}</b> · loss ${res.lossPercent ?? '?'}% · rata-rata ${res.avgMs ?? '?'} ms`;
+            }
+          } catch (err) {
+            if (resultEl) resultEl.textContent = err?.message || 'Ping gagal.';
+          }
         });
       });
       marker.on('click', () => {
