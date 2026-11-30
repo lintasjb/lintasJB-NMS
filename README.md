@@ -65,7 +65,9 @@ dan MikroTik RouterOS dalam satu dashboard realtime.
 - **Alarm center** realtime (SSE) dengan acknowledge, resolve, dan riwayat.
 - **Simulasi gangguan** kabel/perangkat untuk validasi alarm dan animasi.
 - **Monitor otomatis** berkala untuk GenieACS, OLT, dan router; deteksi ONT offline dan pembuatan
-  fault kabel downstream.
+  fault kabel downstream (korelasi ONT offline sekelompok di ODP yang sama).
+- Detail node ONT menampilkan **RX/TX power optik** beserta kondisi sinyal; nilai diambil otomatis
+  dari GenieACS/OLT saat monitoring berjalan.
 - **Perangkat**: GenieACS NBI (TR-069/CWMP), OLT HiOSO (simulasi / HTTP web UI / SNMP), dan
   MikroTik RouterOS (REST API v7 atau API native, termasuk self-signed TLS).
 - **Manajemen project** multi-tenant: setiap project punya node, kabel, gangguan, dan riwayat sendiri.
