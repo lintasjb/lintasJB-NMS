@@ -191,6 +191,7 @@ export function createMap(container, options = {}) {
           <input type="text" data-ping-host value="${esc(node.properties?.ip || node.ip || '')}" placeholder="IP/host perangkat" style="flex:1;min-width:0;height:28px;font-size:10.5px" />
           <button type="button" class="btn btn-xs btn-soft" data-ping-run>${icon('activity')} Ping</button>
         </div>
+        <div class="muted" style="font-size:9px;margin-top:4px">Ping dijalankan dari server NMS — gunakan IP publik/DDNS, bukan IP LAN.</div>
         <div class="muted" style="font-size:9.5px;margin-top:4px" data-ping-result></div>
       </div>` : ''}
       <button class="btn btn-xs btn-primary" style="margin-top:9px" data-open-node="${esc(node.id)}">Detail node</button>
@@ -254,7 +255,11 @@ export function createMap(container, options = {}) {
             const res = await opts.onPingNode?.(node.id, host);
             if (!res) return;
             if (resultEl) {
-              resultEl.innerHTML = `<b class="${res.reachable ? 'text-ok' : 'text-danger'}">${res.reachable ? 'Balasan diterima' : 'Tidak ada balasan'}</b> · loss ${res.lossPercent ?? '?'}% · rata-rata ${res.avgMs ?? '?'} ms`;
+              if (res.reason === 'private-network') {
+                resultEl.innerHTML = `<span class="text-warn">${esc(res.message || 'Alamat privat tidak dapat dijangkau dari VPS.')}</span>`;
+              } else {
+                resultEl.innerHTML = `<b class="${res.reachable ? 'text-ok' : 'text-danger'}">${res.reachable ? 'Balasan diterima' : 'Tidak ada balasan'}</b> · loss ${res.lossPercent ?? '?'}% · rata-rata ${res.avgMs ?? '?'} ms`;
+              }
             }
           } catch (err) {
             if (resultEl) resultEl.textContent = err?.message || 'Ping gagal.';

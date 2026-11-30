@@ -18,6 +18,14 @@ import {
 const router = express.Router();
 const run = promisify(execFile);
 
+function isPrivateLan(value) {
+  const h = String(value || '').trim();
+  if (/^10\./.test(h) || /^192\.168\./.test(h) || /^169\.254\./.test(h)) return true;
+  const m = h.match(/^172\.(\d+)\./);
+  if (m && Number(m[1]) >= 16 && Number(m[1]) <= 31) return true;
+  return false;
+}
+
 function parsePing(output) {
   const text = String(output || '');
   const lossMatch = text.match(/(\d+(?:\.\d+)?)%\s*(?:packet\s*)?loss/i);
@@ -45,6 +53,16 @@ router.post(
     const host = cleanText(req.body?.host ?? node.properties?.ip ?? node.ip ?? '', 253);
     if (!host || !/^[a-zA-Z0-9._:-]+$/.test(host) || host.startsWith('-')) {
       throw httpError(400, 'Host/IP tidak valid. Gunakan alamat IPv4, IPv6, atau hostname.');
+    }
+    if (isPrivateLan(host)) {
+      return res.json({
+        ok: false,
+        host,
+        reason: 'private-network',
+        reachable: false,
+        lossPercent: 100,
+        message: `${host} adalah alamat privat (LAN). Server NMS berada di VPS sehingga tidak dapat menjangkau jaringan lokal tersebut. Gunakan IP publik/DDNS perangkat, atau lakukan ping dari router/site — hasil 0% loss di MikroTik berasal dari jaringan lokal.`,
+      });
     }
     const win = process.platform === 'win32';
     const args = win
