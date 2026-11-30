@@ -857,14 +857,14 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance
 .cable-anim-dash { stroke-dasharray: 4 10; animation: cableFlow var(--dur, 1.8s) linear infinite; }
 .cable-anim-dash.reverse { animation-direction: reverse; }
 .cable-anim-pulse { animation: cablePulse 2s ease-in-out infinite; }
-.cable-anim-glow { filter: drop-shadow(0 0 6px var(--cable-color, #22d3ee)); }
+.cable-anim-glow { filter: drop-shadow(0 0 5px var(--cable-color, #22d3ee)) drop-shadow(0 0 12px var(--cable-color, #22d3ee)); }
 .cable-anim-glow.cable-anim-flow { animation: cableFlow var(--dur, 1.2s) linear infinite, cablePulseSoft 3s ease-in-out infinite; }
 .cable-anim-glow.cable-anim-dash { animation: cableFlow var(--dur, 1.8s) linear infinite, cablePulseSoft 3s ease-in-out infinite; }
 /* Aliran data bercahaya */
-.cable-anim-glowflow { stroke-dasharray: 18 10; animation: cableFlow var(--dur, 1.2s) linear infinite, glowBreath 2.6s ease-in-out infinite; filter: drop-shadow(0 0 7px var(--cable-color, #22d3ee)); }
+.cable-anim-glowflow { stroke-dasharray: 18 10; animation: cableFlow var(--dur, 1.2s) linear infinite, glowBreath 2.6s ease-in-out infinite; filter: drop-shadow(0 0 4px var(--cable-color, #22d3ee)) drop-shadow(0 0 13px var(--cable-color, #22d3ee)); }
 .cable-anim-glowflow.reverse { animation-direction: reverse, normal; }
 /* Komet dengan ekor panjang */
-.cable-anim-comet { stroke-dasharray: 26 30; animation: cableFlow calc(var(--dur, 1.2s) * 1.35) linear infinite; filter: drop-shadow(0 0 8px var(--cable-color, #22d3ee)); }
+.cable-anim-comet { stroke-dasharray: 26 30; animation: cableFlow calc(var(--dur, 1.2s) * 1.35) linear infinite; filter: drop-shadow(0 0 5px var(--cable-color, #22d3ee)) drop-shadow(0 0 16px var(--cable-color, #22d3ee)); }
 .cable-anim-comet.reverse { animation-direction: reverse; }
 /* Paket data berupa titik-titik */
 .cable-anim-packet { stroke-dasharray: 2 14; stroke-linecap: round; animation: cableFlow calc(var(--dur, 1.2s) * 0.85) linear infinite; }
@@ -873,7 +873,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance
 .cable-anim-wave { stroke-dasharray: 10 5 3 5; animation: cableFlow calc(var(--dur, 1.2s) * 1.15) linear infinite, cablePulseSoft 2.2s ease-in-out infinite; }
 .cable-anim-wave.reverse { animation-direction: reverse, normal; }
 /* Sinar laser cepat */
-.cable-anim-laser { stroke-dasharray: 70 24; animation: cableFlow calc(var(--dur, 1.2s) * 0.55) linear infinite; filter: drop-shadow(0 0 9px var(--cable-color, #22d3ee)); }
+.cable-anim-laser { stroke-dasharray: 70 24; animation: cableFlow calc(var(--dur, 1.2s) * 0.55) linear infinite; filter: drop-shadow(0 0 7px var(--cable-color, #22d3ee)) drop-shadow(0 0 18px var(--cable-color, #22d3ee)); }
 .cable-anim-laser.reverse { animation-direction: reverse; }
 /* Warna berjalan */
 .cable-anim-rainbow { animation: cableFlow var(--dur, 1.2s) linear infinite, cableHue 7s linear infinite; }
@@ -1035,7 +1035,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance
 @keyframes cableFlow { to { stroke-dashoffset: -52; } }
 @keyframes cablePulse { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
 @keyframes cablePulseSoft { 0%,100% { opacity: .75; } 50% { opacity: 1; } }
-@keyframes glowBreath { 0%,100% { filter: drop-shadow(0 0 4px var(--cable-color, #22d3ee)); } 50% { filter: drop-shadow(0 0 11px var(--cable-color, #22d3ee)); } }
+@keyframes glowBreath { 0%,100% { filter: drop-shadow(0 0 3px var(--cable-color, #22d3ee)) drop-shadow(0 0 8px var(--cable-color, #22d3ee)); } 50% { filter: drop-shadow(0 0 7px var(--cable-color, #22d3ee)) drop-shadow(0 0 20px var(--cable-color, #22d3ee)); } }
 @keyframes breathGlow { 0%,100% { opacity: .65; filter: drop-shadow(0 0 2px var(--cable-color, #22d3ee)); } 50% { opacity: 1; filter: drop-shadow(0 0 10px var(--cable-color, #22d3ee)) drop-shadow(0 0 24px var(--cable-color, #22d3ee)); } }
 @keyframes cableHue { 0% { filter: hue-rotate(0deg) drop-shadow(0 0 7px var(--cable-color, #22d3ee)); } 100% { filter: hue-rotate(360deg) drop-shadow(0 0 7px var(--cable-color, #22d3ee)); } }
 @keyframes faultFlow { to { stroke-dashoffset: -38; } }

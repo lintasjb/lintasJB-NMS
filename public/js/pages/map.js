@@ -365,9 +365,6 @@ export async function render(view) {
     });
   };
 
-  let moveFrame = 0;
-  let pendingMove = null;
-
   ctl = createMap(canvas, {
     onNode: (node) => openNodeDrawer(node),
     onPingNode: canEditNodes
@@ -388,21 +385,14 @@ export async function render(view) {
       import('../router.js').then(({ navigate }) => navigate('faults', { faultId: fault.id }));
     },
     onMouseMove: ({ lat, lng, zoom }) => {
-      pendingMove = { lat, lng, zoom };
-      if (moveFrame) return;
-      moveFrame = requestAnimationFrame(() => {
-        moveFrame = 0;
-        if (!pendingMove) return;
-        const { lat: la, lng: lo, zoom: z } = pendingMove;
-        const a = view.querySelector('#coord-lat');
-        const b = view.querySelector('#coord-lng');
-        const c = view.querySelector('#coord-zoom');
-        const z2 = view.querySelector('#zoom-label');
-        if (a) a.textContent = la.toFixed(6);
-        if (b) b.textContent = lo.toFixed(6);
-        if (c) c.textContent = z.toFixed(2);
-        if (z2) z2.textContent = Number(z).toFixed(1);
-      });
+      const a = view.querySelector('#coord-lat');
+      const b = view.querySelector('#coord-lng');
+      const z = view.querySelector('#coord-zoom');
+      const z2 = view.querySelector('#zoom-label');
+      if (a) a.textContent = lat.toFixed(6);
+      if (b) b.textContent = lng.toFixed(6);
+      if (z) z.textContent = zoom.toFixed(2);
+      if (z2) z2.textContent = Number(zoom).toFixed(1);
     },
     onViewChange: ({ zoom }) => {
       const z = view.querySelector('#coord-zoom');
@@ -780,7 +770,7 @@ export async function render(view) {
   document.addEventListener('click', hideMenu);
 
   const onDataRefresh = () => {
-    ctl.refreshIfChanged();
+    ctl.renderAll();
     const title = view.querySelector('.map-hud__title span');
     if (title) {
       title.textContent = `${state.project?.code || ''} · ${fmt.num(state.nodes.length)} node · ${fmt.num(state.cables.length)} kabel`;

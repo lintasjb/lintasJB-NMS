@@ -79,11 +79,6 @@ export function createMap(container, options = {}) {
   let tileLayer = null;
   let currentBasemap = null;
 
-  // Lapisan statis (casing/hit) memakai canvas agar ratusan kabel tidak
-  // membanjiri DOM SVG; garis beranimasi tetap memakai SVG agar CSS jalan.
-  const canvasRenderer = L.canvas({ pane: 'cablesPane', padding: 0.5, tolerance: 8 });
-  const svgRenderer = L.svg({ pane: 'cablesPane', padding: 0.5 });
-
   const layers = {
     cables: L.layerGroup().addTo(map),
     nodes: L.layerGroup().addTo(map),
@@ -309,7 +304,6 @@ export function createMap(container, options = {}) {
 
       const casing = L.polyline(cable.path, {
         pane: 'cablesPane',
-        renderer: canvasRenderer,
         color: '#04101c',
         weight: weight + 4.5,
         opacity: 0.62,
@@ -340,7 +334,6 @@ export function createMap(container, options = {}) {
 
       const line = L.polyline(cable.path, {
         pane: 'cablesPane',
-        renderer: svgRenderer,
         color: fault ? '#ff3355' : color,
         weight,
         opacity: fault ? 1 : cable.status === 'planned' ? 0.5 : 0.92,
@@ -358,7 +351,6 @@ export function createMap(container, options = {}) {
 
       const hit = L.polyline(cable.path, {
         pane: 'cablesPane',
-        renderer: canvasRenderer,
         color: '#ffffff',
         weight: Math.max(16, weight + 10),
         opacity: 0,
@@ -465,28 +457,7 @@ export function createMap(container, options = {}) {
     }
   }
 
-  function dataSignature() {
-    const nodes = state.nodes.map((n) => `${n.id}:${n.status}:${n.rxPower}:${n.txPower}`).join('|');
-    const cables = state.cables.map((c) =>
-      `${c.id}:${c.status}:${c.color}:${c.animation?.type}:${c.animation?.speed}`
-    ).join('|');
-    const faults = state.faults.filter((f) => f.status === 'active').map((f) => f.id).join('|');
-    const splices = (state.splices || []).map((s) => `${s.id}:${s.lat}:${s.lng}:${s.status}`).join('|');
-    return `${nodes}#${cables}#${faults}#${splices}`;
-  }
-
-  let lastSignature = '';
-
-  function refreshIfChanged() {
-    const signature = dataSignature();
-    if (signature === lastSignature) return false;
-    lastSignature = signature;
-    renderAll();
-    return true;
-  }
-
   function renderAll() {
-    lastSignature = dataSignature();
     applyContainerClasses();
     renderCables();
     renderFaults();
@@ -1005,7 +976,6 @@ export function createMap(container, options = {}) {
     map,
     layers,
     renderAll,
-    refreshIfChanged,
     renderNodes,
     renderCables,
     renderFaults,
