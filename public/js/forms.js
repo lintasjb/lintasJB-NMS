@@ -419,6 +419,8 @@ export function openNodeDrawer(node, { onEdit } = {}) {
   const txText = Number.isFinite(txPower) ? `${txPower.toFixed(2)} dBm` : '—';
   const opticalNote = !Number.isFinite(rxPower) ? 'Belum ada pembacaan'
     : rxPower < -27 ? 'Sinyal sangat rendah' : rxPower < -24 ? 'Sinyal rendah' : 'Normal';
+  const deviceIp = node.ip || node.properties?.ip || '—';
+  const uptimeText = node.uptimeSec != null ? fmt.duration(node.uptimeSec) : node.properties?.uptimeSec != null ? fmt.duration(node.properties.uptimeSec) : '—';
 
   const body = `
     <div class="row" style="gap:12px;margin-bottom:14px">
@@ -456,6 +458,8 @@ export function openNodeDrawer(node, { onEdit } = {}) {
     </div>` : ''}
     ${node.type === 'ont' ? `<div class="form-section">
       <div class="form-section__title">${icon('activity')} Daya optik (RX / TX)</div>
+      <div class="switch-row"><div><b>IP perangkat</b><span>Alamat manajemen / WAN</span></div><span class="mono">${esc(deviceIp)}</span></div>
+      <div class="switch-row"><div><b>Uptime perangkat</b><span>Waktu sejak perangkat menyala</span></div><span class="mono">${uptimeText}</span></div>
       <div class="switch-row"><div><b>RX power</b><span>Daya terima dari OLT</span></div><span class="mono ${rxPower < -27 ? 'text-danger' : rxPower < -24 ? 'text-warn' : ''}">${rxText}</span></div>
       <div class="switch-row"><div><b>TX power</b><span>Daya kirim ONT</span></div><span class="mono">${txText}</span></div>
       <div class="switch-row"><div><b>Kondisi optik</b></div><span class="muted">${esc(opticalNote)}</span></div>

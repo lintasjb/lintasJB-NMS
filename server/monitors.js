@@ -132,6 +132,8 @@ async function pollGenieacs(db, settings, result, created) {
       node.lastSeenAt = dev.lastInform || node.lastSeenAt;
       node.rxPower = dev.rxPower ?? node.rxPower;
       node.txPower = dev.txPower ?? node.txPower;
+      if (dev.ip) node.ip = dev.ip;
+      if (dev.uptime !== null && dev.uptime !== undefined) node.uptimeSec = dev.uptime;
       const key = `genieacs:offline:${dev.serial}`;
       if (!dev.online) {
         raise(
@@ -233,6 +235,8 @@ async function pollOlts(db, settings, result, created) {
         node.lastSeenAt = onu.lastSeen;
         if (onu.rxPower !== null && onu.rxPower !== undefined) node.rxPower = onu.rxPower;
         if (onu.txPower !== null && onu.txPower !== undefined) node.txPower = onu.txPower;
+        if (onu.ip) node.ip = onu.ip;
+        if (onu.uptime !== null && onu.uptime !== undefined) node.uptimeSec = onu.uptime;
         const nodeKey = `olt:onuoffline:${olt.id}:${node.id}`;
         if (next === 'offline') {
           raise(

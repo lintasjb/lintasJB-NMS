@@ -129,6 +129,17 @@ export const fmt = {
   clock(date = new Date()) {
     return date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   },
+  duration(seconds) {
+    const s = Math.max(0, Math.round(Number(seconds) || 0));
+    if (!s) return '—';
+    const d = Math.floor(s / 86400);
+    const h = Math.floor((s % 86400) / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    if (d) return `${d} hari ${h} jam`;
+    if (h) return `${h} jam ${m} menit`;
+    if (m) return `${m} menit`;
+    return `${s} detik`;
+  },
   fullDate(date = new Date()) {
     return date.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   },

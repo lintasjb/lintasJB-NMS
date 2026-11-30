@@ -174,6 +174,10 @@ export function createMap(container, options = {}) {
     const optical = node.type === 'ont'
       ? `<div class="popup-kv"><span>RX / TX</span><b>${Number.isFinite(rx) ? rx.toFixed(2) : '-'} / ${Number.isFinite(tx) ? tx.toFixed(2) : '-'} dBm</b></div>`
       : '';
+    const deviceInfo = (node.type === 'ont' || node.ip || node.properties?.ip)
+      ? `<div class="popup-kv"><span>IP perangkat</span><b>${esc(node.ip || node.properties?.ip || '—')}</b></div>
+         <div class="popup-kv"><span>Uptime</span><b>${node.uptimeSec != null ? fmt.duration(node.uptimeSec) : node.properties?.uptimeSec != null ? fmt.duration(node.properties.uptimeSec) : '—'}</b></div>`
+      : '';
     return `<div style="min-width:200px">
       <div class="row" style="gap:7px">
         <span class="cell-icon" style="color:${m.color};width:24px;height:24px">${icon(m.icon)}</span>
@@ -181,6 +185,7 @@ export function createMap(container, options = {}) {
       </div>
       <div class="row" style="margin-top:8px;gap:6px">${statusPill(node.status)}<span class="muted" style="font-size:9.5px">${esc(node.address || '')}</span></div>
       ${optical}
+      ${deviceInfo}
       ${opts.onPingNode ? `<div class="popup-ping" style="margin-top:8px">
         <div class="row" style="gap:6px">
           <input type="text" data-ping-host value="${esc(node.properties?.ip || node.ip || '')}" placeholder="IP/host perangkat" style="flex:1;min-width:0;height:28px;font-size:10.5px" />

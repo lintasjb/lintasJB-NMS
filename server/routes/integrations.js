@@ -688,6 +688,8 @@ router.post(
         existing.status = onu.status === 'offline' ? 'offline' : onu.status === 'warning' ? 'warning' : 'online';
         existing.rxPower = onu.rxPower;
         existing.txPower = onu.txPower;
+        if (onu.ip) existing.ip = onu.ip;
+        if (onu.uptime !== null && onu.uptime !== undefined) existing.uptimeSec = onu.uptime;
         existing.oltId = olt.id;
         existing.updatedAt = new Date().toISOString();
         linked += 1;
@@ -709,6 +711,8 @@ router.post(
         model: '',
         serial: onu.serial,
         genieacsSerial: onu.serial,
+        ip: onu.ip || '',
+        uptimeSec: onu.uptime || null,
         capacity: 1,
         usedPorts: 1,
         address: '',
