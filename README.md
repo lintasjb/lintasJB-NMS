@@ -65,8 +65,7 @@ dan MikroTik RouterOS dalam satu dashboard realtime.
 - **Alarm center** realtime (SSE) dengan acknowledge, resolve, dan riwayat.
 - **Simulasi gangguan** kabel/perangkat untuk validasi alarm dan animasi.
 - **Monitor otomatis** berkala untuk GenieACS, OLT, dan router; deteksi ONT offline dan pembuatan
-  fault kabel downstream (korelasi ONT offline sekelompok di ODP yang sama). **Sync ONT dari OLT
-  hanya memperbarui node yang sudah ada**, tidak membuat node baru otomatis.
+  fault kabel downstream (korelasi ONT offline sekelompok di ODP yang sama).
 - Detail node ONT menampilkan **RX/TX power optik** beserta kondisi sinyal, **IP perangkat**, dan
   **uptime**; nilai diambil otomatis dari GenieACS/OLT atau bisa diisi manual di form node.
 - **Test Ping** dari server tersedia di popup node (superadmin/admin/operator): kirim ICMP ke

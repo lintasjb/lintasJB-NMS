@@ -579,7 +579,7 @@ async function showOnus(olt) {
     iconName: 'radio',
     size: 'xl',
     body: `<div id="onu-body">${empty('refresh', 'Membaca ONU…', 'Menghubungi OLT dan mem-parsing daftar ONU.')}</div>`,
-    footer: `<button class="btn btn-soft" data-modal-close>Tutup</button><button class="btn btn-primary" data-sync>${icon('refresh')} Sync status ONT</button>`,
+    footer: `<button class="btn btn-soft" data-modal-close>Tutup</button><button class="btn btn-primary" data-sync>${icon('refresh')} Sync ONT baru</button>`,
     onMount(ui, root) {
       const body = root.querySelector('#onu-body');
       api.integration.onus(olt.id).then((result) => {
@@ -594,7 +594,6 @@ async function showOnus(olt) {
               <span class="pill pill--warn">${fmt.num(summary.warning ?? 0)} warning</span>
             </div>
             <span class="muted" style="font-size:10px">${esc(result.message || '')}</span>
-            <div class="hint mt-1">${icon('info')} Sync hanya memperbarui status ONT yang sudah ada (serial cocok). ONU tanpa node tidak dibuat otomatis agar tidak dobel.</div>
           </div>
           ${onus.length ? `<div class="table-wrap" style="max-height:420px;overflow:auto"><table class="data-table">
             <thead><tr><th>ONU</th><th>Serial / MAC</th><th>Pelanggan</th><th>Status</th><th>Rx</th><th>Jarak</th><th>Interface</th><th>ONT</th></tr></thead>
@@ -616,8 +615,8 @@ async function showOnus(olt) {
         const btn = event.currentTarget;
         btn.disabled = true;
         try {
-          const result = await api.integration.syncOlt(olt.id);
-          toast.success('Sync OLT selesai', result.message || 'Status ONT berhasil disinkronkan.');
+          const result = await api.integration.syncOlt(olt.id, true);
+          toast.success('Sync OLT selesai', result.message || 'ONT berhasil disinkronkan.');
           ui.close();
           requestRefresh();
         } catch (err) { errorToast(err); btn.disabled = false; }
