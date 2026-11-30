@@ -240,9 +240,9 @@ router.get(
         tagline: 'Fiber Network Intelligence',
         description:
           'Platform pemetaan, monitoring, dan fault locator jaringan FTTH self-hosted. Menggabungkan peta interaktif, manajemen aset, POSGIS, GenieACS, OLT multi-vendor, dan MikroTik RouterOS dalam satu NOC.',
-        website: 'https://lintasjb.id',
+        website: 'https://paket.lintasjb.com',
         email: 'support@lintasjb.id',
-        phone: '0812-3456-7890',
+        phone: '0838-2454-0083',
         location: 'Cirahayu, Jawa Barat, Indonesia',
         licenseModel: 'Lisensi kustom self-hosted (HMAC)',
       },
