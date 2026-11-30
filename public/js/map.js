@@ -167,12 +167,18 @@ export function createMap(container, options = {}) {
 
   function nodePopup(node) {
     const m = nodeMeta(node.type);
+    const rx = Number(node.rxPower);
+    const tx = Number(node.txPower);
+    const optical = node.type === 'ont'
+      ? `<div class="popup-kv"><span>RX / TX</span><b>${Number.isFinite(rx) ? rx.toFixed(2) : '-'} / ${Number.isFinite(tx) ? tx.toFixed(2) : '-'} dBm</b></div>`
+      : '';
     return `<div style="min-width:200px">
       <div class="row" style="gap:7px">
         <span class="cell-icon" style="color:${m.color};width:24px;height:24px">${icon(m.icon)}</span>
         <div><b style="font-size:12px">${esc(node.name)}</b><div style="font-size:9.5px;color:#8ba0bd">${esc(m.label)} · ${esc(node.code || '—')}</div></div>
       </div>
       <div class="row" style="margin-top:8px;gap:6px">${statusPill(node.status)}<span class="muted" style="font-size:9.5px">${esc(node.address || '')}</span></div>
+      ${optical}
       <button class="btn btn-xs btn-primary" style="margin-top:9px" data-open-node="${esc(node.id)}">Detail node</button>
     </div>`;
   }

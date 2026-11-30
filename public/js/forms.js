@@ -413,6 +413,12 @@ export function openNodeDrawer(node, { onEdit } = {}) {
   const fault = faultForNode(node.id);
   const parent = node.parentId ? nodeById(node.parentId) : null;
   const properties = Object.entries(node.properties || {}).filter(([, v]) => v !== '' && v !== null && v !== undefined);
+  const rxPower = Number(node.rxPower);
+  const txPower = Number(node.txPower);
+  const rxText = Number.isFinite(rxPower) ? `${rxPower.toFixed(2)} dBm` : '—';
+  const txText = Number.isFinite(txPower) ? `${txPower.toFixed(2)} dBm` : '—';
+  const opticalNote = !Number.isFinite(rxPower) ? 'Belum ada pembacaan'
+    : rxPower < -27 ? 'Sinyal sangat rendah' : rxPower < -24 ? 'Sinyal rendah' : 'Normal';
 
   const body = `
     <div class="row" style="gap:12px;margin-bottom:14px">
@@ -447,6 +453,13 @@ export function openNodeDrawer(node, { onEdit } = {}) {
       ${node.serial ? `<div class="switch-row"><div><b>Serial</b></div><span class="mono">${esc(node.serial)}</span></div>` : ''}
       ${node.genieacsSerial ? `<div class="switch-row"><div><b>GenieACS</b></div><span class="mono">${esc(node.genieacsSerial)}</span></div>` : ''}
       ${node.oltId ? `<div class="switch-row"><div><b>OLT</b></div><span class="muted">${esc((state.integrations.olts || []).find((o) => o.id === node.oltId)?.name || node.oltId)}</span></div>` : ''}
+    </div>` : ''}
+    ${node.type === 'ont' ? `<div class="form-section">
+      <div class="form-section__title">${icon('activity')} Daya optik (RX / TX)</div>
+      <div class="switch-row"><div><b>RX power</b><span>Daya terima dari OLT</span></div><span class="mono ${rxPower < -27 ? 'text-danger' : rxPower < -24 ? 'text-warn' : ''}">${rxText}</span></div>
+      <div class="switch-row"><div><b>TX power</b><span>Daya kirim ONT</span></div><span class="mono">${txText}</span></div>
+      <div class="switch-row"><div><b>Kondisi optik</b></div><span class="muted">${esc(opticalNote)}</span></div>
+      <small class="muted" style="display:block;margin-top:6px">Nilai diperbarui otomatis dari GenieACS / OLT saat monitoring berjalan.</small>
     </div>` : ''}
     ${properties.length ? `<div class="form-section">
       <div class="form-section__title">${icon('database')} Properti</div>

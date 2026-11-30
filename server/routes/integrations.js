@@ -687,6 +687,7 @@ router.post(
       if (existing) {
         existing.status = onu.status === 'offline' ? 'offline' : onu.status === 'warning' ? 'warning' : 'online';
         existing.rxPower = onu.rxPower;
+        existing.txPower = onu.txPower;
         existing.oltId = olt.id;
         existing.updatedAt = new Date().toISOString();
         linked += 1;
@@ -712,7 +713,7 @@ router.post(
         usedPorts: 1,
         address: '',
         notes: `Sinkronisasi dari OLT ${olt.name}.`,
-        properties: { onuId: onu.onuId, rxPower: onu.rxPower, distanceM: onu.distanceM },
+        properties: { onuId: onu.onuId, rxPower: onu.rxPower, txPower: onu.txPower, distanceM: onu.distanceM },
         oltId: olt.id,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),

@@ -131,6 +131,7 @@ async function pollGenieacs(db, settings, result, created) {
       }
       node.lastSeenAt = dev.lastInform || node.lastSeenAt;
       node.rxPower = dev.rxPower ?? node.rxPower;
+      node.txPower = dev.txPower ?? node.txPower;
       const key = `genieacs:offline:${dev.serial}`;
       if (!dev.online) {
         raise(
@@ -218,6 +219,7 @@ async function pollOlts(db, settings, result, created) {
         source: poll.source,
       };
       let changed = 0;
+      const projectIds = new Set();
       for (const onu of poll.onus) {
         const node = findOntNode(db, olt, onu);
         if (!node) continue;
@@ -227,8 +229,33 @@ async function pollOlts(db, settings, result, created) {
           node.updatedAt = at;
           changed += 1;
         }
+        projectIds.add(node.projectId);
         node.lastSeenAt = onu.lastSeen;
         if (onu.rxPower !== null && onu.rxPower !== undefined) node.rxPower = onu.rxPower;
+        if (onu.txPower !== null && onu.txPower !== undefined) node.txPower = onu.txPower;
+        const nodeKey = `olt:onuoffline:${olt.id}:${node.id}`;
+        if (next === 'offline') {
+          raise(
+            db,
+            {
+              projectId: node.projectId,
+              severity: 'major',
+              category: 'device',
+              nodeId: node.id,
+              source: olt.vendor,
+              dedupeKey: nodeKey,
+              title: `ONT offline: ${node.name}`,
+              message: `ONU ${onu.serial || onu.onuId || '-'} pada ${olt.name} terdeteksi offline.`,
+            },
+            created
+          );
+        } else {
+          resolveAlarmByKey(db, nodeKey);
+        }
+      }
+      if (projectIds.size) {
+        correlateCableFaults(db, [...projectIds], result.createdFaults, settings);
+        resolveRecoveredFaults(db, settings);
       }
       const site = olt.siteNodeId ? db.nodes.find((n) => n.id === olt.siteNodeId) : null;
       if (site && site.status !== 'fault') site.status = 'online';
@@ -382,6 +409,11 @@ export async function runMonitor(reason = 'manual', { force = false } = {}) {
     await pollGenieacs(db, settings, result, created);
     await pollOlts(db, settings, result, created);
     await pollRouters(db, settings, result, created);
+    // Korelasi kabel putus tetap dijalankan walau sebagian perangkat gagal
+    // dihubungi, selama ada ONT offline yang tersimpan di database.
+    const projectIds = [...new Set(db.nodes.map((n) => n.projectId).filter(Boolean))];
+    correlateCableFaults(db, projectIds, result.createdFaults, settings);
+    resolveRecoveredFaults(db, settings);
     db.cache.lastMonitorAt = result.at;
     db.cache.monitorError = result.errors.length ? result.errors.join(' | ') : null;
     result.durationMs = Date.now() - started;
