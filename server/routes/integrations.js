@@ -659,18 +659,8 @@ router.post(
     const olt = db.olts.find((o) => o.id === req.params.id);
     if (!olt) throw httpError(404, 'OLT tidak ditemukan.');
     const result = await hioso.getOnus(oltConfig(olt));
-    const project = db.projects.find((p) => p.id === olt.projectId);
-    const site = olt.siteNodeId ? db.nodes.find((n) => n.id === olt.siteNodeId) : null;
-    const anchor = site ? [site.lat, site.lng] : project?.center || [-8.1689, 113.702];
-    const parent = nearestNode(
-      db.nodes.filter((n) => n.projectId === olt.projectId),
-      anchor,
-      ['odp', 'closure', 'odc']
-    );
-    let created = 0;
     let linked = 0;
-    const license = licenseStatusFor(db, req.user);
-    const capacity = Math.max(0, (license.maxNodes || 0) - db.nodes.length);
+    let unmatched = 0;
     for (const onu of result.onus) {
       const existing = db.nodes.find(
         (n) =>
@@ -695,34 +685,7 @@ router.post(
         linked += 1;
         continue;
       }
-      if (!req.body.createMissing || created >= capacity) continue;
-      const pos = positionNear(anchor, 0.01);
-      db.nodes.push({
-        id: uid('nd'),
-        projectId: olt.projectId,
-        type: 'ont',
-        name: onu.customer || onu.name || `ONU ${onu.onuId}`,
-        code: `ONU-${onu.onuId}`,
-        lat: pos[0],
-        lng: pos[1],
-        status: onu.status === 'offline' ? 'offline' : onu.status === 'warning' ? 'warning' : 'online',
-        parentId: parent?.id || olt.siteNodeId || null,
-        vendor: olt.vendor,
-        model: '',
-        serial: onu.serial,
-        genieacsSerial: onu.serial,
-        ip: onu.ip || '',
-        uptimeSec: onu.uptime || null,
-        capacity: 1,
-        usedPorts: 1,
-        address: '',
-        notes: `Sinkronisasi dari OLT ${olt.name}.`,
-        properties: { onuId: onu.onuId, rxPower: onu.rxPower, txPower: onu.txPower, distanceM: onu.distanceM },
-        oltId: olt.id,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      });
-      created += 1;
+      unmatched += 1;
     }
     db.cache.olts[olt.id] = {
       ...result,
@@ -737,16 +700,17 @@ router.post(
       userName: req.user.name,
       projectId: olt.projectId,
       action: 'olt.sync',
-      detail: `Sync OLT ${olt.name}: ${linked} ONU tertaut, ${created} ONT baru.`,
+      detail: `Sync OLT ${olt.name}: ${linked} ONU tertaut, ${unmatched} ONU tanpa node yang cocok (tidak dibuat otomatis).`,
     });
     save();
     emitEvent('nodes', { source: 'olt-sync' });
     res.json({
       ok: true,
       linked,
-      created,
+      created: 0,
+      unmatched,
       total: result.onus.length,
-      message: `${linked} ONU tertaut, ${created} ONT baru dibuat.`,
+      message: `${linked} ONU tertaut. ${unmatched} ONU belum punya node yang cocok — tidak dibuat otomatis.`,
       summary: result.summary,
     });
   })
