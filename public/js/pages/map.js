@@ -371,7 +371,7 @@ export async function render(view) {
       ? (id, payload) => api.post(`/nodes/${id}/ping`, payload)
       : undefined,
     onRouterInfo: canEditNodes
-      ? (id, routerId, host) => api.get(`/nodes/${id}/router-info${api.qs({ routerId, host })}`)
+      ? (id, routerId) => api.get(`/nodes/${id}/router-info${api.qs({ routerId })}`)
       : undefined,
     onSpliceEdit: (splice) => openSpliceModal(splice),
     onNodeMove: async (id, latlng) => {

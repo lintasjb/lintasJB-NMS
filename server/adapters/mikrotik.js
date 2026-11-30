@@ -238,19 +238,6 @@ export async function testConnection(router) {
   }
 }
 
-function parseRouterUptime(value) {
-  const text = String(value || '');
-  const w = Number(text.match(/(\d+)w/)?.[1] || 0);
-  const d = Number(text.match(/(\d+)d/)?.[1] || 0);
-  const h = Number(text.match(/(\d+)h/)?.[1] || 0);
-  const m = Number(text.match(/(\d+)m/)?.[1] || 0);
-  const days = w * 7 + d;
-  if (days) return `${days} hari ${h} jam`;
-  if (h) return `${h} jam ${m} menit`;
-  if (m) return `${m} menit`;
-  return text || '—';
-}
-
 /** IP DHCP lease dan uptime RouterOS untuk node yang sedang dibuka. */
 export async function getRouterDeviceInfo(router, identifiers = []) {
   const { raw } = await loadOverview(router);
@@ -260,9 +247,7 @@ export async function getRouterDeviceInfo(router, identifiers = []) {
     .map((v) => String(v || '').replace(/[^a-z0-9]/gi, '').toUpperCase())
     .filter((v) => v.length >= 4);
   const norm = (v) => String(v || '').replace(/[^a-z0-9]/gi, '').toUpperCase();
-  const direct = identifiers.find((v) => /^\d+\.\d+\.\d+\.\d+$/.test(String(v || '')));
-  const lease = leases.find((item) => direct && String(item.address || '') === direct)
-    || leases.find((item) => {
+  const lease = leases.find((item) => {
     const values = [item['mac-address'], item['comment'], item['host-name'], item.comment, item.hostName]
       .filter(Boolean)
       .map(norm)
@@ -274,7 +259,6 @@ export async function getRouterDeviceInfo(router, identifiers = []) {
     ip: address,
     leaseStatus: lease?.status || lease?.['status'] || '',
     routerUptime: resource.uptime || '',
-    uptimeText: parseRouterUptime(resource.uptime),
     routerVersion: resource.version || '',
   };
 }
