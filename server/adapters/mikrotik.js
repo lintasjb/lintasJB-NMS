@@ -1,5 +1,5 @@
 import { HttpClient } from '../lib/http.js';
-import { getApiOverview, probeApi } from './routeros-api.js';
+import { getApiOverview, pingViaApi, probeApi } from './routeros-api.js';
 
 // MikroTik RouterOS adapter.
 // Mendukung dua jalur koneksi nyata:
@@ -190,6 +190,32 @@ async function loadOverview(router) {
   return { raw, resolved };
 }
 
+export async function pingViaRest(router, host, count = 4) {
+  const res = await client({ ...router, timeout: 15000 }).post('/rest/ping', {
+    json: { address: host, count },
+  });
+  if (!res.ok) {
+    throw friendly(new Error(`RouterOS HTTP ${res.status}: ${String(res.text || '').slice(0, 200)}`));
+  }
+  return Array.isArray(res.data) ? res.data : [];
+}
+
+/** Ping dari perangkat RouterOS (API biner atau REST, sesuai mode koneksi). */
+export async function pingViaRouter(router, host, count = 4) {
+  const config = {
+    ...router,
+    host: cleanHost(router.host),
+    port: Number(router.port) || (router.tls === false ? 80 : 443),
+    timeout: 15000,
+  };
+  const resolved = await resolveTransport(config);
+  const isApi = resolved.transport === 'api';
+  const rows = isApi
+    ? await pingViaApi({ ...config, useTls: resolved.useTls }, host, count)
+    : await pingViaRest(config, host, count);
+  return { rows, transport: isApi ? (resolved.useTls ? 'api-ssl' : 'api') : 'rest' };
+}
+
 export async function testConnection(router) {
   const started = Date.now();
   try {
@@ -219,4 +245,4 @@ export async function getOverview(router) {
   }
 }
 
-export default { testConnection, getOverview, resolveTransport };
+export default { testConnection, getOverview, resolveTransport, pingViaRouter };

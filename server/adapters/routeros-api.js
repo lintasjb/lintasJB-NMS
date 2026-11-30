@@ -334,6 +334,13 @@ export async function getApiOverview(router) {
   });
 }
 
+/** Jalankan /ping RouterOS dari sisi router (API biner). */
+export async function pingViaApi(router, host, count = 4) {
+  return withConnection({ ...router, timeout: 15000 }, async (api) =>
+    api.command(['/ping', `=address=${host}`, `=count=${count}`])
+  );
+}
+
 /** Probe cepat: apakah host:port berbicara protokol API RouterOS? */
 export function probeApi({ host, port, useTls, timeout = 2500 }) {
   return new Promise((resolve) => {
@@ -385,4 +392,4 @@ export function probeApi({ host, port, useTls, timeout = 2500 }) {
   });
 }
 
-export default { getApiOverview, probeApi };
+export default { getApiOverview, pingViaApi, probeApi };

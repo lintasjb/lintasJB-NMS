@@ -368,7 +368,7 @@ export async function render(view) {
   ctl = createMap(canvas, {
     onNode: (node) => openNodeDrawer(node),
     onPingNode: canEditNodes
-      ? (id, host) => api.post(`/nodes/${id}/ping`, { host })
+      ? (id, payload) => api.post(`/nodes/${id}/ping`, payload)
       : undefined,
     onSpliceEdit: (splice) => openSpliceModal(splice),
     onNodeMove: async (id, latlng) => {
