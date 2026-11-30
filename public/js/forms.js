@@ -97,6 +97,9 @@ export function openNodeModal({ node = null, latlng = null, type: presetType = '
           ${field('Serial number', `<input name="serial" value="${esc(node?.serial || '')}" placeholder="SN perangkat" />`)}
           ${field('Serial GenieACS', `<input name="genieacsSerial" value="${esc(node?.genieacsSerial || '')}" placeholder="8812A1B2C3D4" />`)}
         </div>
+        <div class="grid-2 mt-2">
+          ${field('IP perangkat', `<input name="ip" value="${esc(node?.ip || node?.properties?.ip || '')}" placeholder="10.10.5.12" />`, 'Diisi otomatis dari GenieACS/OLT, atau isi manual.')}
+        </div>
         <div class="grid-3 mt-2">
           ${field('Kapasitas port', `<input name="capacity" type="number" min="0" value="${esc(node?.capacity ?? 0)}" />`)}
           ${field('Port terpakai', `<input name="usedPorts" type="number" min="0" value="${esc(node?.usedPorts ?? 0)}" />`)}
@@ -159,6 +162,7 @@ export function openNodeModal({ node = null, latlng = null, type: presetType = '
           oltId: values.oltId || '',
           address: values.address || '',
           notes: values.notes || '',
+          properties: { ...(node?.properties || {}), ip: values.ip || '' },
         };
         save.disabled = true;
         save.innerHTML = 'Menyimpan…';
