@@ -175,8 +175,8 @@ export function createMap(container, options = {}) {
       ? `<div class="popup-kv"><span>RX / TX</span><b>${Number.isFinite(rx) ? rx.toFixed(2) : '-'} / ${Number.isFinite(tx) ? tx.toFixed(2) : '-'} dBm</b></div>`
       : '';
     const deviceInfo = (node.type === 'ont' || node.ip || node.properties?.ip)
-      ? `<div class="popup-kv"><span>IP perangkat</span><b data-device-ip>${esc(node.ip || node.properties?.ip || '—')}</b></div>
-         <div class="popup-kv"><span data-uptime-label>Uptime</span><b data-device-uptime>${node.uptimeSec != null ? fmt.duration(node.uptimeSec) : node.properties?.uptimeSec != null ? fmt.duration(node.properties.uptimeSec) : '—'}</b></div>`
+      ? `<div class="popup-kv"><span>IP perangkat</span><b>${esc(node.ip || node.properties?.ip || '—')}</b></div>
+         <div class="popup-kv"><span>Uptime</span><b>${node.uptimeSec != null ? fmt.duration(node.uptimeSec) : node.properties?.uptimeSec != null ? fmt.duration(node.properties.uptimeSec) : '—'}</b></div>`
       : '';
     return `<div style="min-width:200px">
       <div class="row" style="gap:7px">
@@ -240,38 +240,6 @@ export function createMap(container, options = {}) {
       marker.bindPopup(nodePopup(node), { closeButton: true, offset: [0, -12], maxWidth: 280 });
       marker.on('popupopen', (event) => {
         const popupEl = event.popup.getElement();
-        const boundChanges = popupEl._nmsBoundChanges || (popupEl._nmsBoundChanges = new Set());
-        if (!boundChanges.has('ping-source')) {
-          boundChanges.add('ping-source');
-          popupEl.addEventListener('change', async (changeEvent) => {
-            if (!changeEvent.target.matches?.('[data-ping-source]')) return;
-            const value = changeEvent.target.value;
-            const resultEl = popupEl.querySelector('[data-ping-result]');
-            const ipEl = popupEl.querySelector('[data-device-ip]');
-            const upEl = popupEl.querySelector('[data-device-uptime]');
-            const upLabel = popupEl.querySelector('[data-uptime-label]');
-            if (!value.startsWith('router:')) {
-              if (upLabel) upLabel.textContent = 'Uptime';
-              if (resultEl) resultEl.textContent = '';
-              return;
-            }
-            if (upLabel) upLabel.textContent = 'Uptime router';
-            if (resultEl) resultEl.textContent = 'Mengambil info dari router…';
-            try {
-              const info = await opts.onRouterInfo?.(node.id, value.slice(7));
-              if (!info) return;
-              if (ipEl) ipEl.textContent = info.ip || '—';
-              if (upEl) upEl.textContent = info.routerUptime || '—';
-              const hostInput = popupEl.querySelector('[data-ping-host]');
-              if (hostInput && info.ip) hostInput.value = info.ip;
-              if (resultEl) {
-                resultEl.innerHTML = `<span class="${info.ip ? 'text-ok' : 'text-warn'}">${esc(info.router || 'Router')}: ${info.ip ? `IP ${esc(info.ip)}` : 'IP tidak ditemukan di DHCP lease'} · uptime ${esc(info.routerUptime || '-')}</span>`;
-              }
-            } catch (err) {
-              if (resultEl) resultEl.textContent = err?.message || 'Gagal mengambil info router.';
-            }
-          });
-        }
         bindPopupAction(popupEl, '[data-open-node]', (btn) => {
           const target = state.nodes.find((n) => n.id === btn.dataset.openNode);
           if (!target) return;

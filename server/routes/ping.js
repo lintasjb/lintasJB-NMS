@@ -56,38 +56,6 @@ function parsePing(output) {
   };
 }
 
-router.get(
-  '/nodes/:id/router-info',
-  requireAuth,
-  blockDemo,
-  requireEntityProjectAccess('node'),
-  requireRole('superadmin', 'admin', 'operator'),
-  asyncHandler(async (req, res) => {
-    const db = getDb();
-    const node = (db.nodes || []).find((n) => n.id === req.params.id);
-    if (!node) throw httpError(404, 'Node tidak ditemukan.');
-    const routerId = cleanText(req.query.routerId, 80);
-    const candidates = (db.routers || []).filter(
-      (r) => r.enabled !== false && (!routerId || r.id === routerId)
-    );
-    const targetRouter = routerId
-      ? candidates[0]
-      : candidates.find((r) => r.projectId === node.projectId) || candidates[0];
-    if (!targetRouter) throw httpError(400, 'Router aktif tidak ditemukan.');
-    try {
-      const info = await mikrotik.getRouterDeviceInfo(routerConfig(targetRouter), [
-        node.serial,
-        node.genieacsSerial,
-        node.code,
-        node.name,
-      ]);
-      res.json({ ok: true, router: targetRouter.name, ...info });
-    } catch (err) {
-      throw httpError(502, `Gagal mengambil info dari router: ${err.message}`);
-    }
-  })
-);
-
 router.post(
   '/nodes/:id/ping',
   requireAuth,

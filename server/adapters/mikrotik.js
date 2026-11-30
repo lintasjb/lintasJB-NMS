@@ -168,19 +168,17 @@ function normalize(raw, router) {
 }
 
 async function restOverview(router) {
-  const [resource, interfaces, pppActive, health, leases] = await Promise.all([
+  const [resource, interfaces, pppActive, health] = await Promise.all([
     get(router, '/rest/system/resource'),
     get(router, '/rest/interface'),
     get(router, '/rest/ppp/active').catch(() => []),
     get(router, '/rest/system/health').catch(() => []),
-    get(router, '/rest/ip/dhcp-server/lease').catch(() => []),
   ]);
   return {
     resource,
     interfaces: Array.isArray(interfaces) ? interfaces : [interfaces].filter(Boolean),
     pppActive: Array.isArray(pppActive) ? pppActive : [],
     health: Array.isArray(health) ? health : [],
-    leases: Array.isArray(leases) ? leases : [],
   };
 }
 
@@ -238,31 +236,6 @@ export async function testConnection(router) {
   }
 }
 
-/** IP DHCP lease dan uptime RouterOS untuk node yang sedang dibuka. */
-export async function getRouterDeviceInfo(router, identifiers = []) {
-  const { raw } = await loadOverview(router);
-  const resource = raw.resource || {};
-  const leases = Array.isArray(raw.leases) ? raw.leases : [];
-  const keys = identifiers
-    .map((v) => String(v || '').replace(/[^a-z0-9]/gi, '').toUpperCase())
-    .filter((v) => v.length >= 4);
-  const norm = (v) => String(v || '').replace(/[^a-z0-9]/gi, '').toUpperCase();
-  const lease = leases.find((item) => {
-    const values = [item['mac-address'], item['comment'], item['host-name'], item.comment, item.hostName]
-      .filter(Boolean)
-      .map(norm)
-      .filter(Boolean);
-    return values.some((v) => keys.some((k) => v.includes(k) || k.includes(v)));
-  });
-  const address = lease?.address || lease?.['address'] || '';
-  return {
-    ip: address,
-    leaseStatus: lease?.status || lease?.['status'] || '',
-    routerUptime: resource.uptime || '',
-    routerVersion: resource.version || '',
-  };
-}
-
 export async function getOverview(router) {
   try {
     const { raw, resolved } = await loadOverview(router);
@@ -272,4 +245,4 @@ export async function getOverview(router) {
   }
 }
 
-export default { testConnection, getOverview, resolveTransport, pingViaRouter, getRouterDeviceInfo };
+export default { testConnection, getOverview, resolveTransport, pingViaRouter };

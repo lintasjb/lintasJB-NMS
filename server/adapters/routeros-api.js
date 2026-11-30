@@ -324,14 +324,12 @@ export async function getApiOverview(router) {
     const pppActive = await safeCommand(api, ['/ppp/active/print']);
     const health = await safeCommand(api, ['/system/health/print']);
     const identity = await safeCommand(api, ['/system/identity/print']);
-    const leases = await safeCommand(api, ['/ip/dhcp-server/lease/print']);
     return {
       resource: resourceRows[0] || {},
       interfaces,
       pppActive,
       health: healthRows(health),
       identity: identity[0]?.name || '',
-      leases,
     };
   });
 }
