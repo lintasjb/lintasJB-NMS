@@ -100,11 +100,9 @@ export function createMap(container, options = {}) {
   let routeEditState = null;
   let moveState = null;
 
-  const inProject = (item) =>
-    !state.projectId || !item?.projectId || item.projectId === state.projectId;
-
   function applyContainerClasses() {
-    container.classList.toggle('no-labels', !state.filters.labels);    container.classList.toggle('no-splices', state.filters.splices === false);
+    container.classList.toggle('no-labels', !state.filters.labels);
+    container.classList.toggle('no-splices', state.filters.splices === false);
     container.classList.toggle('no-anim', !state.filters.animate);
   }
 
@@ -223,7 +221,6 @@ export function createMap(container, options = {}) {
   function renderNodes() {
     layers.nodes.clearLayers();
     for (const node of state.nodes) {
-      if (!inProject(node)) continue;
       if (state.filters.nodes[node.type] === false) continue;
       const meta = nodeMeta(node.type);
       const fault = faultForNode(node.id);
@@ -296,7 +293,6 @@ export function createMap(container, options = {}) {
   function renderCables() {
     layers.cables.clearLayers();
     for (const cable of state.cables) {
-      if (!inProject(cable)) continue;
       if (state.filters.cables[cable.type] === false) continue;
       if (!Array.isArray(cable.path) || cable.path.length < 2) continue;
       const fault = faultForCable(cable.id);
@@ -394,7 +390,7 @@ export function createMap(container, options = {}) {
   function renderFaults() {
     layers.faults.clearLayers();
     if (!state.filters.faults) return;
-    for (const fault of state.faults.filter((f) => f.status === 'active' && Array.isArray(f.point) && inProject(f))) {
+    for (const fault of state.faults.filter((f) => f.status === 'active' && Array.isArray(f.point))) {
       const html = `<div class="fault-marker">
         <div class="fm-rings"><div class="fm-core">${icon('alert-triangle')}</div></div>
         <div class="fm-label">${esc(fault.type === 'device' ? 'GANGGUAN PERANGKAT' : `PUTUS · ${fmt.km(fault.distanceM)}`)}</div>
@@ -441,7 +437,6 @@ export function createMap(container, options = {}) {
     layers.splices.clearLayers();
     if (state.filters.splices === false) return;
     for (const splice of state.splices || []) {
-      if (!inProject(splice)) continue;
       if (!Number.isFinite(Number(splice.lat)) || !Number.isFinite(Number(splice.lng))) continue;
       const html = `<div class="splice-marker"><span class="sm-ico">${icon('link')}</span><span class="sm-label">${esc(splice.name)}</span></div>`;
       const marker = L.marker([Number(splice.lat), Number(splice.lng)], {
@@ -473,12 +468,10 @@ export function createMap(container, options = {}) {
   function fit({ padding = [40, 40], animate = true } = {}) {
     const points = [];
     for (const node of state.nodes) {
-      if (!inProject(node)) continue;
       if (state.filters.nodes[node.type] === false) continue;
       points.push([node.lat, node.lng]);
     }
     for (const cable of state.cables) {
-      if (!inProject(cable)) continue;
       if (state.filters.cables[cable.type] === false) continue;
       for (const p of cable.path || []) points.push(p);
     }
