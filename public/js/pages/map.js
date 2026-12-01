@@ -137,6 +137,9 @@ export async function render(view) {
 
   const canvas = view.querySelector('#map-canvas');
   const side = view.querySelector('#map-side');
+  // Gulir panel shouldn't zoom the map underneath.
+  window.L?.DomEvent?.disableScrollPropagation?.(side);
+  window.L?.DomEvent?.disableClickPropagation?.(side);
   const toolbar = view.querySelector('#map-toolbar');
   const addMenu = view.querySelector('#add-menu');
   const drawbarSlot = view.querySelector('#drawbar-slot');
