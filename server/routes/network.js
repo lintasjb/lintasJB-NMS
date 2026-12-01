@@ -285,7 +285,7 @@ router.get(
         { name: 'MikroTik RouterOS', detail: 'REST API v7' },
       ],
       modules: [
-        { icon: 'map', title: 'Live Map', text: '10 basemap, layer aset, animasi aliran data, lokasi saya, dan koordinat.' },
+        { icon: 'map', title: 'Live Map', text: '2 basemap, layer aset, animasi aliran data, lokasi saya, dan koordinat.' },
         { icon: 'alert-triangle', title: 'POSGIS Fault Locator', text: 'Konversi jarak OTDR menjadi titik putus, node terdampak, dan alarm otomatis.' },
         { icon: 'network', title: 'Manajemen Aset', text: 'POP, router, server, OLT, ODC, ODP, ONT, dan joint closure dengan CRUD penuh.' },
         { icon: 'cable', title: 'Kabel & Rute', text: 'Backbone, feeder, distribusi, drop: panjang geodesic, core, dan utilisasi.' },
