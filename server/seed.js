@@ -393,7 +393,6 @@ export function buildSeed() {
       usr_demo: { ...demoTrial.license, key: demoTrial.key },
     },
     splices: [],
-    vpns: [],
     users: [
       {
         id: 'usr_admin',

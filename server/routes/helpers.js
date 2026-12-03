@@ -77,7 +77,6 @@ export function requireEntityProjectAccess(type) {
         olt: db.olts,
         router: db.routers,
         splice: db.splices,
-        vpn: db.vpns,
       };
       const entity = (collections[type] || []).find((x) => x.id === req.params.id);
       if (entity) {
