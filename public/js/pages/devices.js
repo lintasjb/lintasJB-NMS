@@ -2,7 +2,7 @@
 import * as api from '../api.js';
 import { state, nodeById } from '../state.js';
 import {
-  esc, icon, fmt, toast, errorToast, empty, modal, confirmDialog, statusPill,
+  esc, icon, fmt, toast, errorToast, empty, modal, confirmDialog, statusPill, copyText,
   field, select, formValues, debounce,
 } from '../ui.js';
 import { requestRefresh } from '../forms.js';
@@ -683,6 +683,8 @@ async function showRouterInterfaces(router) {
 
 export async function render(view) {
   let tab = 'genieacs';
+  const canManageVpn = ['superadmin', 'admin', 'operator'].includes(state.user?.role) && !state.user?.demo;
+  const vpnTabClass = canManageVpn ? 'seg-tab' : 'seg-tab hidden';
   view.innerHTML = `<div class="page">
     <div class="page-toolbar">
       <div><h2>Perangkat & integrasi</h2><p>Kelola GenieACS NBI, OLT HiOSO/multi-vendor, dan MikroTik RouterOS dalam satu tempat.</p></div>
@@ -690,6 +692,7 @@ export async function render(view) {
         <button class="btn btn-soft btn-sm" data-settings>${icon('settings')} Pengaturan integrasi</button>
         <button class="btn btn-primary btn-sm hidden" data-add-olt>${icon('plus')} Tambah OLT</button>
         <button class="btn btn-primary btn-sm hidden" data-add-router>${icon('plus')} Tambah router</button>
+        <button class="btn btn-primary btn-sm hidden" data-add-vpn>${icon('plus')} Tambah akun VPN</button>
       </div>
     </div>
     <div class="device-tabs">
@@ -697,6 +700,7 @@ export async function render(view) {
         <button class="seg-tab active" data-tab="genieacs">${icon('globe')} GenieACS</button>
         <button class="seg-tab" data-tab="olts">${icon('radio')} OLT <span class="dim">${(state.integrations.olts || []).length}</span></button>
         <button class="seg-tab" data-tab="routers">${icon('router')} RouterOS <span class="dim">${(state.integrations.routers || []).length}</span></button>
+        <button class="${vpnTabClass}" data-tab="vpns">${icon('shield')} VPN <span class="dim" data-vpn-count>0</span></button>
         <button class="seg-tab" data-tab="monitor">${icon('activity')} Monitor</button>
       </div>
       <span class="muted" style="font-size:10px" id="device-summary">—</span>
@@ -707,6 +711,7 @@ export async function render(view) {
   const content = view.querySelector('#device-content');
   const addOlt = view.querySelector('[data-add-olt]');
   const addRouter = view.querySelector('[data-add-router]');
+  const addVpn = view.querySelector('[data-add-vpn]');
   const summary = view.querySelector('#device-summary');
 
   function genieView() {
@@ -842,6 +847,146 @@ export async function render(view) {
     }).join('')}</div>` : `<section class="panel">${empty('router', 'Belum ada router MikroTik', 'Tambahkan router dan aktifkan RouterOS REST API untuk monitoring CPU, interface, dan PPPoE.')}</section>`}`;
   }
 
+  function openVpnModal(vpn = null) {
+    const editing = Boolean(vpn);
+    modal({
+      title: editing ? 'Edit akun VPN' : 'Tambah akun VPN L2TP',
+      subtitle: editing ? vpn.username : 'Akun baru akan masuk ke script MikroTik',
+      iconName: 'shield',
+      size: 'md',
+      body: `<form id="vpn-form" autocomplete="off">
+        <div class="form-grid">
+          ${field('Username', `<input name="username" value="${esc(vpn?.username || '')}" placeholder="vpn-customer" required />`)}
+          ${field('Password', `<input name="password" type="text" value="${esc(vpn?.password || '')}" placeholder="Minimal 6 karakter" required />`)}
+        </div>
+        <div class="form-grid mt-2">
+          ${field('IP klien (opsional)', `<input name="remoteAddress" value="${esc(vpn?.remoteAddress || '')}" placeholder="10.75.75.12" />`)}
+          ${field('Profil PPP', `<input name="profile" value="${esc(vpn?.profile || 'ljb-vpn')}" placeholder="ljb-vpn" />`)}
+        </div>
+        ${field('Keterangan', `<input name="comment" value="${esc(vpn?.comment || '')}" placeholder="Nama pelanggan / cabang" />`, 'Tampil sebagai comment pada /ppp secret.')}
+        <label class="check mt-2"><input type="checkbox" name="enabled" ${vpn?.enabled !== false ? 'checked' : ''} /><span>Akun aktif (masuk script)</span></label>
+      </form>`,
+      footer: `<button type="button" class="btn btn-soft" data-modal-close>Batal</button>
+        <button type="button" class="btn btn-primary" data-vpn-save>${icon('save')} Simpan</button>`,
+      onMount(ui, root) {
+        root.querySelector('[data-vpn-save]').addEventListener('click', async () => {
+          const form = root.querySelector('#vpn-form');
+          if (!form.reportValidity()) return;
+          const btn = root.querySelector('[data-vpn-save]');
+          btn.disabled = true;
+          try {
+            const payload = formValues(form);
+            payload.projectId = state.projectId;
+            if (editing) await api.put(`/vpns/${vpn.id}`, payload);
+            else await api.post('/vpns', payload);
+            ui.close();
+            toast.success(editing ? 'Akun VPN diperbarui' : 'Akun VPN ditambahkan', payload.username);
+            requestRefresh();
+            vpnView();
+          } catch (err) { errorToast(err); btn.disabled = false; }
+        });
+      },
+    });
+  }
+
+  async function vpnView() {
+    content.innerHTML = `<section class="panel"><div class="panel-body">${empty('clock', 'Memuat akun VPN…')}</div></section>`;
+    let vpns = [];
+    let settings = {};
+    let script = '';
+    try {
+      const [accounts, cfg, generated] = await Promise.all([
+        api.get(`/vpns${api.qs({ projectId: state.projectId })}`),
+        api.get('/vpn/settings'),
+        api.get(`/vpn/script${api.qs({ projectId: state.projectId })}`),
+      ]);
+      vpns = accounts.vpns || [];
+      settings = cfg.settings || {};
+      script = generated.script || '';
+      const counter = view.querySelector('[data-vpn-count]');
+      if (counter) counter.textContent = vpns.length;
+    } catch (err) {
+      content.innerHTML = `<div class="panel"><div class="panel-body">${empty('alert-triangle', 'Gagal memuat VPN', err.message)}</div></div>`;
+      return;
+    }
+
+    content.innerHTML = `<section class="panel">
+      <div class="panel-head"><div><h3>${icon('shield')} Akun VPN L2TP</h3><p>Kelola user VPN dan generate script RouterOS.</p></div><span class="pill pill--accent">${vpns.length} akun</span></div>
+      <div class="panel-body">${vpns.length ? `<div class="table-wrap"><table class="data-table">
+        <thead><tr><th>Username</th><th>Password</th><th>IP klien</th><th>Profil</th><th>Status</th><th></th></tr></thead>
+        <tbody>${vpns.map((v) => `<tr>
+          <td><b>${esc(v.username)}</b>${v.comment ? `<br><span class="dim">${esc(v.comment)}</span>` : ''}</td>
+          <td class="mono">${esc(v.password || '—')}</td>
+          <td class="mono">${esc(v.remoteAddress || '-')}</td>
+          <td class="muted">${esc(v.profile || '-')}</td>
+          <td>${v.enabled !== false ? '<span class="pill pill--ok">AKTIF</span>' : '<span class="pill pill--muted">NONAKTIF</span>'}</td>
+          <td><div class="cell-actions">
+            <button class="icon-btn" data-vpn-edit="${esc(v.id)}" title="Edit">${icon('edit')}</button>
+            <button class="icon-btn" data-vpn-delete="${esc(v.id)}" title="Hapus">${icon('trash')}</button>
+          </div></td>
+        </tr>`).join('')}</tbody>
+      </table></div>` : empty('shield', 'Belum ada akun VPN', 'Tambahkan akun L2TP lalu generate script MikroTik.')}</div>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><div><h3>${icon('code')} Script MikroTik</h3><p>IPsec secret, pool alamat, dan daftar akun.</p></div><span class="pill pill--info">L2TP + IPsec</span></div>
+      <div class="panel-body">
+        <form id="vpn-settings-form" class="form-grid">
+          ${field('IPsec secret', `<input name="ipsecSecret" value="${esc(settings.ipsecSecret || '')}" />`)}
+          ${field('Alamat lokal', `<input name="localAddress" value="${esc(settings.localAddress || '')}" />`)}
+          ${field('Pool mulai', `<input name="poolStart" value="${esc(settings.poolStart || '')}" />`)}
+          ${field('Pool akhir', `<input name="poolEnd" value="${esc(settings.poolEnd || '')}" />`)}
+        </form>
+        <div class="row mt-2">
+          <button type="button" class="btn btn-xs btn-soft" id="vpn-save-settings">${icon('save')} Simpan pengaturan</button>
+          <button type="button" class="btn btn-xs btn-soft" id="vpn-copy">${icon('copy')} Salin script</button>
+          <button type="button" class="btn btn-xs btn-soft" id="vpn-download">${icon('download')} Unduh .rsc</button>
+        </div>
+        <pre class="vpn-script mt-2" id="vpn-script">${esc(script)}</pre>
+      </div>
+    </section>`;
+
+    content.querySelectorAll('[data-vpn-edit]').forEach((btn) => btn.addEventListener('click', () => {
+      openVpnModal(vpns.find((v) => v.id === btn.dataset.vpnEdit));
+    }));
+    content.querySelectorAll('[data-vpn-delete]').forEach((btn) => btn.addEventListener('click', async () => {
+      const vpn = vpns.find((v) => v.id === btn.dataset.vpnDelete);
+      const ok = await confirmDialog({
+        title: 'Hapus akun VPN?',
+        message: `Akun ${vpn?.username || ''} akan dihapus dan tidak lagi masuk script.`,
+        confirmText: 'Hapus akun',
+        danger: true,
+      });
+      if (!ok) return;
+      try {
+        await api.del(`/vpns/${vpn.id}`);
+        toast.success('Akun VPN dihapus', vpn.username);
+        requestRefresh();
+        vpnView();
+      } catch (err) { errorToast(err); }
+    }));
+    content.querySelector('#vpn-save-settings')?.addEventListener('click', async () => {
+      const form = content.querySelector('#vpn-settings-form');
+      try {
+        const res = await api.put('/vpn/settings', formValues(form));
+        toast.success('Pengaturan VPN disimpan', res.message || '');
+        vpnView();
+      } catch (err) { errorToast(err); }
+    });
+    content.querySelector('#vpn-copy')?.addEventListener('click', async () => {
+      try { await copyText(script); toast.success('Script disalin'); }
+      catch { toast.warn('Gagal menyalin'); }
+    });
+    content.querySelector('#vpn-download')?.addEventListener('click', () => {
+      const blob = new Blob([script], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ljb-vpn-${state.projectId || 'project'}.rsc`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    });
+  }
+
   async function monitorView() {
     content.innerHTML = `<section class="panel"><div class="panel-body">${empty('refresh', 'Membaca status monitor…')}</div></section>`;
     let status = null;
@@ -900,9 +1045,11 @@ export async function render(view) {
     view.querySelectorAll('#device-tabs [data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === next));
     addOlt.classList.toggle('hidden', next !== 'olts');
     addRouter.classList.toggle('hidden', next !== 'routers');
+    addVpn.classList.toggle('hidden', next !== 'vpns');
     if (next === 'genieacs') { content.innerHTML = genieView(); summary.textContent = 'GenieACS TR-069 / CWMP'; bindTab(); }
     else if (next === 'olts') { content.innerHTML = oltView(); summary.textContent = `${(state.integrations.olts || []).length} OLT terdaftar`; bindTab(); }
     else if (next === 'routers') { content.innerHTML = routerView(); summary.textContent = `${(state.integrations.routers || []).length} router terdaftar`; bindTab(); }
+    else if (next === 'vpns') { vpnView(); summary.textContent = 'VPN L2TP'; }
     else { monitorView(); summary.textContent = 'Monitor otomatis'; }
   }
 
@@ -1004,6 +1151,7 @@ export async function render(view) {
   });
   addOlt.addEventListener('click', () => openOltModal({}));
   addRouter.addEventListener('click', () => openRouterModal({}));
+  addVpn.addEventListener('click', () => openVpnModal({}));
 
   renderTab(tab);
 }

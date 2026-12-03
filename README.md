@@ -243,6 +243,17 @@ token di halaman Monitor.
 - Tombol **Test Connection** di form menampilkan latensi dan identitas router sebelum disimpan.
 - Aksi lain: daftar interface, sesi PPPoE, dan sync status ke node site.
 
+### VPN (L2TP) — tab di halaman Perangkat
+- Tab **VPN** tersedia untuk `superadmin`, `admin`, dan `operator` (viewer/demo hanya baca dan tidak melihat tab ini).
+- Kelola akun L2TP per project: **username**, **password**, **IP klien** (opsional),
+  **profil PPP**, keterangan, dan status aktif/nonaktif. Password disimpan terenkripsi.
+- Pengaturan global: **IPsec secret**, **alamat lokal**, dan rentang **pool alamat**.
+- Tombol **Salin script** / **Unduh .rsc** menghasilkan script RouterOS yang bisa langsung
+  dijalankan: `/ip pool`, `/ppp profile`, `/interface l2tp-server server`, firewall input
+  (UDP 1701/500/4500 + GRE), dan `/ppp secret` untuk tiap akun aktif.
+- Akun VPN mengikuti hak akses project yang sama seperti node/kabel; perubahan tercatat di
+  log aktivitas (`vpn.create`, `vpn.update`, `vpn.delete`).
+
 ---
 
 ## POSGIS fault locator
@@ -400,6 +411,11 @@ lintasjb-nms/
 | `POST` | `/api/olts/:id/exec` | Remote perintah CLI via SSH |
 | `POST` | `/api/routers/test-connection` | Tes koneksi router dari form (sebelum simpan) |
 | `POST` | `/api/routers/:id/test` | Tes RouterOS |
+| `GET` | `/api/vpns` | Daftar akun VPN L2TP per project |
+| `POST` | `/api/vpns` | Tambah akun VPN |
+| `PUT/DELETE` | `/api/vpns/:id` | Ubah/hapus akun VPN |
+| `GET/PUT` | `/api/vpn/settings` | Pengaturan IPsec, alamat lokal, pool |
+| `GET` | `/api/vpn/script?projectId=` | Hasil script MikroTik (L2TP + IPsec) |
 | `GET` | `/api/about` | Info aplikasi, runtime, statistik, lisensi |
 | `GET` | `/api/billing/config` | Metode bayar, harga, riwayat tagihan |
 | `POST` | `/api/billing/orders` | Buat tagihan lisensi (harga kustom) |
@@ -416,7 +432,7 @@ lintasjb-nms/
 | `GET` | `/api/health` | Health check publik |
 
 Semua endpoint selain health/login/register memerlukan header `Authorization: Bearer <token>`.
-Untuk akun non-superadmin, endpoint project dan data (node, kabel, fault, alarm, OLT, router)
+Untuk akun non-superadmin, endpoint project dan data (node, kabel, fault, alarm, OLT, router, VPN)
 hanya mengembalikan konten project milik sendiri; akun demo memakai project simulasi dan
 menolak semua operasi tulis dengan `403`.
 

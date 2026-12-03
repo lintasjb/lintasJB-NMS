@@ -1575,3 +1575,22 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance
 .custom-color-panel { border: 1px solid var(--line-strong); border-radius: 10px; padding: 10px; margin-top: 8px; background: var(--bg-2); }
 .cc-preview { height: 34px; border-radius: 8px; margin-top: 8px; border: 1px solid var(--line-strong); background: #22d3ee; }
 .custom-color-panel input[type="range"] { width: 100%; }
+
+/* Manajemen VPN L2TP */
+.vpn-script {
+  margin: 0;
+  max-height: 340px;
+  overflow: auto;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #070d17;
+  color: #a7f3d0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10.5px;
+  line-height: 1.55;
+  white-space: pre;
+  tab-size: 2;
+}
+.vpn-script::-webkit-scrollbar { width: 8px; height: 8px; }
+.vpn-script::-webkit-scrollbar-thumb { background: #24344e; border-radius: 4px; }
