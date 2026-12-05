@@ -66,11 +66,12 @@ dan MikroTik RouterOS dalam satu dashboard realtime.
 - **Monitor otomatis** berkala untuk GenieACS, OLT, dan router; deteksi ONT offline dan pembuatan
   fault kabel downstream (korelasi ONT offline sekelompok di ODP yang sama).
 - Detail node ONT menampilkan **RX/TX power optik** beserta kondisi sinyal, **IP perangkat**, dan
-  **uptime**; nilai diambil otomatis dari GenieACS/OLT atau bisa diisi manual di form node.
+  **uptime**; status/IP/uptime diambil dari **GenieACS** (bukan router), RX/TX dilengkapi dari OLT.
+  Nilai IP juga bisa diisi manual di form node.
 - **Test Ping** dari server tersedia di popup node (superadmin/admin/operator): kirim ICMP ke
-  IP/host perangkat dan tampilkan packet loss serta RTT rata-rata. Alamat privat/LAN (mis. `10.x`)
-  ditandai sebagai tidak dapat dijangkau dari VPS — gunakan IP publik/DDNS atau pilih sumber
-  **router site** agar ping dijalankan dari MikroTik di lokasi (cocok untuk IP LAN).
+  IP/host perangkat dan tampilkan packet loss serta RTT rata-rata. Ping selalu dijalankan dari
+  server NMS; alamat privat/LAN (mis. `10.x`) ditandai tidak dapat dijangkau dari VPS — gunakan
+  IP publik/DDNS perangkat.
 - **Perangkat**: GenieACS NBI (TR-069/CWMP), OLT HiOSO (simulasi / HTTP web UI / SNMP), dan
   MikroTik RouterOS (REST API v7 atau API native, termasuk self-signed TLS).
 - **Manajemen project** multi-tenant: setiap project punya node, kabel, gangguan, dan riwayat sendiri.

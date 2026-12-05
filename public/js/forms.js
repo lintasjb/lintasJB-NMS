@@ -98,7 +98,7 @@ export function openNodeModal({ node = null, latlng = null, type: presetType = '
           ${field('Serial GenieACS', `<input name="genieacsSerial" value="${esc(node?.genieacsSerial || '')}" placeholder="8812A1B2C3D4" />`)}
         </div>
         <div class="grid-2 mt-2">
-          ${field('IP perangkat', `<input name="ip" value="${esc(node?.ip || node?.properties?.ip || '')}" placeholder="10.10.5.12" />`, 'Diisi otomatis dari GenieACS/OLT, atau isi manual.')}
+          ${field('IP perangkat', `<input name="ip" value="${esc(node?.ip || node?.properties?.ip || '')}" placeholder="10.10.5.12" />`, 'Diisi otomatis dari GenieACS, atau isi manual.')}
         </div>
         <div class="grid-3 mt-2">
           ${field('Kapasitas port', `<input name="capacity" type="number" min="0" value="${esc(node?.capacity ?? 0)}" />`)}
@@ -467,7 +467,7 @@ export function openNodeDrawer(node, { onEdit } = {}) {
       <div class="switch-row"><div><b>RX power</b><span>Daya terima dari OLT</span></div><span class="mono ${rxPower < -27 ? 'text-danger' : rxPower < -24 ? 'text-warn' : ''}">${rxText}</span></div>
       <div class="switch-row"><div><b>TX power</b><span>Daya kirim ONT</span></div><span class="mono">${txText}</span></div>
       <div class="switch-row"><div><b>Kondisi optik</b></div><span class="muted">${esc(opticalNote)}</span></div>
-      <small class="muted" style="display:block;margin-top:6px">Nilai diperbarui otomatis dari GenieACS / OLT saat monitoring berjalan.</small>
+      <small class="muted" style="display:block;margin-top:6px">Status, IP, dan uptime ONT diperbarui dari GenieACS; RX/TX dilengkapi dari OLT saat monitoring berjalan.</small>
     </div>` : ''}
     ${properties.length ? `<div class="form-section">
       <div class="form-section__title">${icon('database')} Properti</div>

@@ -28,6 +28,15 @@ function genieConfig(settings) {
   };
 }
 
+/** True bila ONT ini benar-benar dikelola GenieACS, sehingga ACS jadi sumber status/IP/uptime. */
+function genieacsOwnsOnt(db, settings, node) {
+  if (!node.genieacsSerial || !settings.integrations?.genieacs?.enabled) return false;
+  const devices = db.cache?.genieacs?.devices || [];
+  return devices.some(
+    (d) => String(d.serial || '').toUpperCase() === String(node.genieacsSerial).toUpperCase()
+  );
+}
+
 function raise(db, data, created) {
   const res = createAlarm(db, data);
   if (res.created) created.push(res.alarm);
@@ -225,20 +234,23 @@ async function pollOlts(db, settings, result, created) {
       for (const onu of poll.onus) {
         const node = findOntNode(db, olt, onu);
         if (!node) continue;
+        // ONT yang sudah tertaut GenieACS memakai status/IP/uptime dari ACS,
+        // bukan dari OLT atau router. Data optik tetap diambil dari OLT.
+        const fromGenie = genieacsOwnsOnt(db, settings, node);
         const next = onu.status === 'offline' ? 'offline' : onu.status === 'warning' ? 'warning' : 'online';
-        if (node.status !== next) {
+        if (!fromGenie && node.status !== next) {
           node.status = next;
           node.updatedAt = at;
           changed += 1;
         }
         projectIds.add(node.projectId);
-        node.lastSeenAt = onu.lastSeen;
+        if (!fromGenie) node.lastSeenAt = onu.lastSeen;
         if (onu.rxPower !== null && onu.rxPower !== undefined) node.rxPower = onu.rxPower;
         if (onu.txPower !== null && onu.txPower !== undefined) node.txPower = onu.txPower;
-        if (onu.ip) node.ip = onu.ip;
-        if (onu.uptime !== null && onu.uptime !== undefined) node.uptimeSec = onu.uptime;
+        if (!fromGenie && onu.ip) node.ip = onu.ip;
+        if (!fromGenie && onu.uptime !== null && onu.uptime !== undefined) node.uptimeSec = onu.uptime;
         const nodeKey = `olt:onuoffline:${olt.id}:${node.id}`;
-        if (next === 'offline') {
+        if (next === 'offline' && !fromGenie) {
           raise(
             db,
             {

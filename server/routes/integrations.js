@@ -669,6 +669,8 @@ router.post(
     );
     let created = 0;
     let linked = 0;
+    const genieDevices = db.cache?.genieacs?.devices || [];
+    const genieEnabled = Boolean(db.settings.integrations?.genieacs?.enabled);
     const license = licenseStatusFor(db, req.user);
     const capacity = Math.max(0, (license.maxNodes || 0) - db.nodes.length);
     for (const onu of result.onus) {
@@ -685,11 +687,18 @@ router.post(
             )
       );
       if (existing) {
-        existing.status = onu.status === 'offline' ? 'offline' : onu.status === 'warning' ? 'warning' : 'online';
+        // Untuk ONT yang sudah tertaut GenieACS, status/IP/uptime adalah milik ACS.
+        // Sync OLT hanya melengkapi data optik dan relasi OLT.
+        const fromGenie = Boolean(existing.genieacsSerial) && genieEnabled && genieDevices.some(
+          (d) => String(d.serial || '').toUpperCase() === String(existing.genieacsSerial).toUpperCase()
+        );
+        if (!fromGenie) {
+          existing.status = onu.status === 'offline' ? 'offline' : onu.status === 'warning' ? 'warning' : 'online';
+          if (onu.ip) existing.ip = onu.ip;
+          if (onu.uptime !== null && onu.uptime !== undefined) existing.uptimeSec = onu.uptime;
+        }
         existing.rxPower = onu.rxPower;
         existing.txPower = onu.txPower;
-        if (onu.ip) existing.ip = onu.ip;
-        if (onu.uptime !== null && onu.uptime !== undefined) existing.uptimeSec = onu.uptime;
         existing.oltId = olt.id;
         existing.updatedAt = new Date().toISOString();
         linked += 1;

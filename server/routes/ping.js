@@ -7,8 +7,6 @@ import { promisify } from 'node:util';
 import { getDb } from '../lib/store.js';
 import { requireAuth, requireRole } from '../lib/auth.js';
 import { pushActivity } from '../lib/faults.js';
-import { routerConfig } from '../lib/router-config.js';
-import * as mikrotik from '../adapters/mikrotik.js';
 import {
   asyncHandler,
   blockDemo,
@@ -19,20 +17,6 @@ import {
 
 const router = express.Router();
 const run = promisify(execFile);
-
-function parseRouterPing(rows, count) {
-  const times = (Array.isArray(rows) ? rows : [])
-    .map((row) => String(row?.time ?? row?.['=time'] ?? '').replace(/[^\d.]/g, ''))
-    .filter((v) => v && Number.isFinite(Number(v)))
-    .map(Number);
-  const received = times.length;
-  return {
-    transmitted: count,
-    received,
-    lossPercent: Math.round(((count - received) / Math.max(1, count)) * 100),
-    avgMs: received ? Number((times.reduce((a, b) => a + b, 0) / received).toFixed(2)) : null,
-  };
-}
 
 function isPrivateLan(value) {
   const h = String(value || '').trim();
@@ -70,42 +54,6 @@ router.post(
     if (!host || !/^[a-zA-Z0-9._:-]+$/.test(host) || host.startsWith('-')) {
       throw httpError(400, 'Host/IP tidak valid. Gunakan alamat IPv4, IPv6, atau hostname.');
     }
-    const source = String(req.body?.source || 'server');
-    if (source === 'router') {
-      const routerId = cleanText(req.body?.routerId, 80);
-      const candidates = (db.routers || []).filter(
-        (r) => r.enabled !== false && (!routerId || r.id === routerId)
-      );
-      const targetRouter = routerId
-        ? candidates[0]
-        : candidates.find((r) => r.projectId === node.projectId) || candidates[0];
-      if (!targetRouter) {
-        throw httpError(400, 'Tidak ada router aktif yang bisa dipakai untuk ping dari site.');
-      }
-      try {
-        const result = await mikrotik.pingViaRouter(routerConfig(targetRouter), host, 4);
-        const stats = parseRouterPing(result.rows, 4);
-        pushActivity(db, {
-          userId: req.user.id,
-          userName: req.user.name,
-          projectId: node.projectId,
-          action: 'node.ping.router',
-          detail: `Ping ${node.name} → ${host} lewat router ${targetRouter.name} (loss ${stats.lossPercent}%).`,
-        });
-        return res.json({
-          ok: true,
-          host,
-          reachable: stats.received > 0,
-          source: 'router',
-          router: targetRouter.name,
-          transport: result.transport,
-          ...stats,
-        });
-      } catch (err) {
-        throw httpError(502, `Ping lewat router gagal: ${err.message}`);
-      }
-    }
-
     if (isPrivateLan(host)) {
       return res.json({
         ok: false,
@@ -113,7 +61,7 @@ router.post(
         reason: 'private-network',
         reachable: false,
         lossPercent: 100,
-        message: `${host} adalah alamat privat (LAN). Server NMS berada di VPS sehingga tidak dapat menjangkau jaringan lokal tersebut. Gunakan IP publik/DDNS perangkat, atau lakukan ping dari router/site — hasil 0% loss di MikroTik berasal dari jaringan lokal.`,
+        message: `${host} adalah alamat privat (LAN). Server NMS berada di VPS sehingga tidak dapat menjangkau jaringan lokal tersebut. Gunakan IP publik/DDNS perangkat.`,
       });
     }
     const win = process.platform === 'win32';

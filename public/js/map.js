@@ -191,11 +191,7 @@ export function createMap(container, options = {}) {
           <input type="text" data-ping-host value="${esc(node.properties?.ip || node.ip || '')}" placeholder="IP/host perangkat" style="flex:1;min-width:0;height:28px;font-size:10.5px" />
           <button type="button" class="btn btn-xs btn-soft" data-ping-run>${icon('activity')} Ping</button>
         </div>
-        <select data-ping-source style="width:100%;height:28px;font-size:10.5px;margin-top:5px">
-          <option value="server">Dari server NMS</option>
-          ${(state.integrations?.routers || []).filter((r) => r.enabled !== false).map((r) => `<option value="router:${esc(r.id)}">Dari router: ${esc(r.name)}</option>`).join('')}
-        </select>
-        <div class="muted" style="font-size:9px;margin-top:4px">Server hanya bisa menjangkau IP publik. Pilih router site untuk IP lokal/LAN.</div>
+        <div class="muted" style="font-size:9px;margin-top:4px">Ping dijalankan dari server NMS. IP publik/DDNS dapat dijangkau langsung.</div>
         <div class="muted" style="font-size:9.5px;margin-top:4px" data-ping-result></div>
       </div>` : ''}
       <button class="btn btn-xs btn-primary" style="margin-top:9px" data-open-node="${esc(node.id)}">Detail node</button>
@@ -256,20 +252,13 @@ export function createMap(container, options = {}) {
           }
           if (resultEl) resultEl.textContent = 'Menjalankan ping…';
           try {
-            const sourceValue = popupEl.querySelector('[data-ping-source]')?.value || 'server';
-            const payload = { host };
-            if (sourceValue.startsWith('router:')) {
-              payload.source = 'router';
-              payload.routerId = sourceValue.slice(7);
-            } else payload.source = 'server';
-            const res = await opts.onPingNode?.(node.id, payload);
+            const res = await opts.onPingNode?.(node.id, { host });
             if (!res) return;
             if (resultEl) {
               if (res.reason === 'private-network') {
                 resultEl.innerHTML = `<span class="text-warn">${esc(res.message || 'Alamat privat tidak dapat dijangkau dari VPS.')}</span>`;
               } else {
-                const via = res.source === 'router' ? `Router ${esc(res.router || '')}` : 'Server NMS';
-                resultEl.innerHTML = `<b class="${res.reachable ? 'text-ok' : 'text-danger'}">${via} · ${res.reachable ? 'Balasan diterima' : 'Tidak ada balasan'}</b> · loss ${res.lossPercent ?? '?'}% · rata-rata ${res.avgMs ?? '?'} ms`;
+                resultEl.innerHTML = `<b class="${res.reachable ? 'text-ok' : 'text-danger'}">Server NMS · ${res.reachable ? 'Balasan diterima' : 'Tidak ada balasan'}</b> · loss ${res.lossPercent ?? '?'}% · rata-rata ${res.avgMs ?? '?'} ms`;
               }
             }
           } catch (err) {
