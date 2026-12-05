@@ -456,8 +456,8 @@ export function openNodeDrawer(node, { onEdit } = {}) {
       <div class="form-section__title">${icon('cpu')} Perangkat</div>
       ${node.vendor ? `<div class="switch-row"><div><b>Vendor</b></div><span class="muted">${esc(node.vendor)}</span></div>` : ''}
       ${node.model ? `<div class="switch-row"><div><b>Model</b></div><span class="muted">${esc(node.model)}</span></div>` : ''}
-      ${node.serial ? `<div class="switch-row"><div><b>Serial</b></div><span class="mono">${esc(node.serial)}</span></div>` : ''}
-      ${node.genieacsSerial ? `<div class="switch-row"><div><b>GenieACS</b></div><span class="mono">${esc(node.genieacsSerial)}</span></div>` : ''}
+      ${node.serial ? `<div class="switch-row"><div><b>${node.genieacsSerial && node.genieacsSerial !== node.serial ? 'Serial OLT' : 'Serial'}</b></div><span class="mono">${esc(node.serial)}</span></div>` : ''}
+      ${node.genieacsSerial ? `<div class="switch-row"><div><b>Serial GenieACS</b></div><span class="mono">${esc(node.genieacsSerial)}</span></div>` : ''}
       ${node.oltId ? `<div class="switch-row"><div><b>OLT</b></div><span class="muted">${esc((state.integrations.olts || []).find((o) => o.id === node.oltId)?.name || node.oltId)}</span></div>` : ''}
     </div>` : ''}
     ${node.type === 'ont' ? `<div class="form-section">
