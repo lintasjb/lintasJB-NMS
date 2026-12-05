@@ -3,7 +3,7 @@ import * as api from './api.js';
 import { state, nodeById, cableById, faultForCable, faultForNode, cablesOfNode, childrenOf } from './state.js';
 import {
   esc, icon, fmt, modal, drawer, confirmDialog, toast, errorToast,
-  nodeMeta, cableMeta, typePicker, bindTypePicker, statusPill, NODE_STATUS, CABLE_STATUS,
+  nodeMeta, cableMeta, typePicker, bindTypePicker, statusPill, NODE_STATUS, CABLE_STATUS, connectivityBadge,
   ANIMATIONS, PALETTE, formValues, field, select, statusPill as pill, cableAnimClasses,
 } from './ui.js';
 import { pathLength, midpoint } from './geo.js';
@@ -491,7 +491,7 @@ export function openNodeDrawer(node, { onEdit } = {}) {
       <div class="grow">
         <b style="font-size:14px">${esc(node.name)}</b>
         <div class="muted" style="font-size:10.5px">${esc(meta.label)} · ${esc(node.code || '—')}</div>
-        <div style="margin-top:6px">${statusPill(node.status)}</div>
+        <div style="margin-top:6px">${statusPill(node.status)}${connectivityBadge(node)}</div>
       </div>
     </div>
     ${fault ? `<div class="awg mb-2"><b>${esc(fault.title)}</b><br>${esc(fault.description || '')}<br><span class="mono">${fmt.coord(fault.point?.[0], fault.point?.[1])}</span></div>` : ''}

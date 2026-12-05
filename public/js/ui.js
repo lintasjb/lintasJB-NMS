@@ -181,6 +181,19 @@ export function statusPill(status, map = NODE_STATUS) {
   return `<span class="pill ${s.tone ? `pill--${s.tone}` : ''}">${esc(s.label)}</span>`;
 }
 
+/** Badge koneksi turunan dari propagasi topologi. */
+export function connectivityBadge(node) {
+  const c = node?.connectivity;
+  if (!c || c === 'connected') return '';
+  const map = {
+    unconnected: { label: 'Tidak terhubung', tone: 'muted', hint: 'Tidak ada kabel/parent yang tersambung.' },
+    isolated: { label: 'Gangguan hulu', tone: 'danger', hint: node?.upstreamFaultSourceName ? `Terdampak dari ${node.upstreamFaultSourceType === 'cable' ? 'kabel' : 'perangkat'} ${node.upstreamFaultSourceName}.` : 'Kabel rute putus atau perangkat aktif di hulu gangguan.' },
+    fault: { label: 'Gangguan', tone: 'danger', hint: 'Perangkat ini sendiri tidak sehat.' },
+  };
+  const s = map[c] || { label: c, tone: '', hint: '' };
+  return `<span class="pill pill--${s.tone}" title="${esc(s.hint)}" style="margin-left:4px">${esc(s.label)}</span>`;
+}
+
 export function severityBox(severity) {
   const s = SEVERITY[severity] || SEVERITY.info;
   return `<span class="alarm-sev ${esc(severity)}">${icon(s.icon)}</span>`;

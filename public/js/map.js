@@ -1,6 +1,6 @@
 /* lintasJB NMS — Leaflet map engine */
 import { state, faultForCable, faultForNode } from './state.js';
-import { esc, icon, nodeMeta, cableMeta, fmt, NODE_STATUS, statusPill, cableAnimClasses } from './ui.js';
+import { esc, icon, nodeMeta, cableMeta, fmt, NODE_STATUS, statusPill, cableAnimClasses, connectivityBadge } from './ui.js';
 import { pointAtDistance, pathLength } from './geo.js';
 
 const L = window.L;
@@ -189,7 +189,7 @@ export function createMap(container, options = {}) {
         <span class="cell-icon" style="color:${m.color};width:24px;height:24px">${icon(m.icon)}</span>
         <div><b style="font-size:12px">${esc(node.name)}</b><div style="font-size:9.5px;color:#8ba0bd">${esc(m.label)} · ${esc(node.code || '—')}</div></div>
       </div>
-      <div class="row" style="margin-top:8px;gap:6px">${statusPill(node.status)}<span class="muted" style="font-size:9.5px">${esc(node.address || '')}</span></div>
+      <div class="row" style="margin-top:8px;gap:6px">${statusPill(node.status)}${connectivityBadge(node)}<span class="muted" style="font-size:9.5px">${esc(node.address || '')}</span></div>
       ${optical}
       ${deviceInfo}
       ${opts.onPingNode && isPingableNode(node) ? `<div class="popup-ping" style="margin-top:8px">
