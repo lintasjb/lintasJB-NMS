@@ -17,6 +17,11 @@ function nowIso() {
   return new Date().toISOString();
 }
 
+/** Normalisasi serial/login untuk pencocokan: huruf besar, tanpa tanda baca. */
+function normKey(value) {
+  return String(value || '').replace(/[^a-z0-9]/gi, '').toUpperCase();
+}
+
 function genieConfig(settings) {
   const g = settings.integrations?.genieacs || {};
   return {
@@ -32,9 +37,7 @@ function genieConfig(settings) {
 function genieacsOwnsOnt(db, settings, node) {
   if (!node.genieacsSerial || !settings.integrations?.genieacs?.enabled) return false;
   const devices = db.cache?.genieacs?.devices || [];
-  return devices.some(
-    (d) => String(d.serial || '').toUpperCase() === String(node.genieacsSerial).toUpperCase()
-  );
+  return devices.some((d) => normKey(d.serial) === normKey(node.genieacsSerial));
 }
 
 function raise(db, data, created) {
@@ -125,11 +128,35 @@ async function pollGenieacs(db, settings, result, created) {
     };
     const projectIds = new Set();
     let changed = 0;
+    // Tautkan ONT ke device GenieACS. ONT hasil impor OLT menyimpan serial MAC
+    // di genieacsSerial sehingga tidak pernah cocok dengan serial ACS. Login
+    // PPPoE perangkat (mis. "cry02ajat") sama dengan nama/kode ONT, jadi dipakai
+    // sebagai kunci pencocokan cadangan.
+    const serialSet = new Set(devices.map((d) => normKey(d.serial)));
+    const linkedToDevice = (n) => Boolean(n.genieacsSerial) && serialSet.has(normKey(n.genieacsSerial));
+    const ontByName = new Map();
+    for (const n of db.nodes) {
+      if (n.type !== 'ont') continue;
+      for (const key of [normKey(n.name), normKey(n.code)]) {
+        if (!key) continue;
+        if (!ontByName.has(key)) ontByName.set(key, new Set());
+        ontByName.get(key).add(n);
+      }
+    }
+    for (const dev of devices) {
+      const pppoe = normKey(dev.pppoeUser);
+      if (!pppoe) continue;
+      const candidates = [...(ontByName.get(pppoe) || [])];
+      if (candidates.length !== 1) continue;
+      const node = candidates[0];
+      if (linkedToDevice(node)) continue;
+      node.genieacsSerial = dev.serial;
+      node.updatedAt = at;
+      changed += 1;
+    }
     for (const node of db.nodes) {
-      if (node.type !== 'ont' || !node.genieacsSerial) continue;
-      const dev = devices.find(
-        (d) => String(d.serial).toUpperCase() === String(node.genieacsSerial).toUpperCase()
-      );
+      if (node.type !== 'ont' || !linkedToDevice(node)) continue;
+      const dev = devices.find((d) => normKey(d.serial) === normKey(node.genieacsSerial));
       if (!dev) continue;
       projectIds.add(node.projectId);
       const next = dev.online ? 'online' : 'offline';

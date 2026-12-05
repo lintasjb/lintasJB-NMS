@@ -27,6 +27,11 @@ import {
 
 const router = express.Router();
 
+/** Normalisasi serial/login untuk pencocokan: huruf besar, tanpa tanda baca. */
+function normKey(value) {
+  return String(value || '').replace(/[^a-z0-9]/gi, '').toUpperCase();
+}
+
 const VENDORS = ['hioso', 'mikrotik', 'huawei', 'zte', 'fiberhome', 'nokia', 'vsol', 'raisecom', 'cdata', 'generic'];
 const OLT_MODELS = {
   hioso: ['HA7304', 'HA7304S', 'HA7308', 'FHA7104', 'FHA7108', 'EPON 1U', 'EPON 2U', 'GPON 4P'],
@@ -237,19 +242,38 @@ router.post(
       ['odp', 'closure', 'odc']
     );
     for (const device of devices) {
-      const node = db.nodes.find(
-        (n) =>
-          n.projectId === project.id &&
-          n.genieacsSerial &&
-          String(n.genieacsSerial).toUpperCase() === String(device.serial).toUpperCase()
+      const serialKey = normKey(device.serial);
+      const pppoeKey = normKey(device.pppoeUser);
+      // Cocokkan lewat serial ACS, atau lewat login PPPoE yang sama dengan
+      // nama/kode ONT. ONT impor OLT menyimpan serial MAC di genieacsSerial,
+      // sehingga pencocokan serial saja tidak pernah berhasil.
+      let node = db.nodes.find(
+        (n) => n.projectId === project.id && normKey(n.genieacsSerial) === serialKey
       );
+      if (!node && pppoeKey) {
+        const candidates = db.nodes.filter(
+          (n) =>
+            n.projectId === project.id &&
+            n.type === 'ont' &&
+            (normKey(n.name) === pppoeKey || normKey(n.code) === pppoeKey)
+        );
+        if (candidates.length === 1) node = candidates[0];
+      }
       if (node) {
+        if (normKey(node.genieacsSerial) !== serialKey) {
+          node.genieacsSerial = device.serial;
+          updated += 1;
+        }
         const next = device.online ? 'online' : 'offline';
         if (node.status !== next) {
           node.status = next;
-          node.updatedAt = new Date().toISOString();
           updated += 1;
         }
+        if (device.ip && node.ip !== device.ip) node.ip = device.ip;
+        if (device.uptime !== null && device.uptime !== undefined && node.uptimeSec !== device.uptime) {
+          node.uptimeSec = device.uptime;
+        }
+        node.updatedAt = new Date().toISOString();
         node.lastSeenAt = device.lastInform;
         linked += 1;
         continue;
@@ -690,7 +714,7 @@ router.post(
         // Untuk ONT yang sudah tertaut GenieACS, status/IP/uptime adalah milik ACS.
         // Sync OLT hanya melengkapi data optik dan relasi OLT.
         const fromGenie = Boolean(existing.genieacsSerial) && genieEnabled && genieDevices.some(
-          (d) => String(d.serial || '').toUpperCase() === String(existing.genieacsSerial).toUpperCase()
+          (d) => normKey(d.serial) === normKey(existing.genieacsSerial)
         );
         if (!fromGenie) {
           existing.status = onu.status === 'offline' ? 'offline' : onu.status === 'warning' ? 'warning' : 'online';
