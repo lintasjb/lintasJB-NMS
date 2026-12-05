@@ -94,9 +94,9 @@ router.post(
     const db = getDb();
     const node = (db.nodes || []).find((n) => n.id === req.params.id);
     if (!node) throw httpError(404, 'Node tidak ditemukan.');
-    // Ping hanya untuk perangkat aktif; perangkat pasif (ODP/ODC/JC/POP) tidak merespons.
-    if (!['ont', 'olt', 'router', 'server'].includes(node.type)) {
-      throw httpError(400, 'Ping hanya untuk perangkat aktif (ONT/OLT/router/server), bukan perangkat pasif.');
+    // Ping hanya untuk perangkat aktif (ONT/router); perangkat pasif (ODP/ODC/JC/POP) & lainnya tidak merespons.
+    if (!['ont', 'router'].includes(node.type)) {
+      throw httpError(400, 'Ping hanya untuk perangkat aktif (ONT/router MikroTik), bukan perangkat pasif.');
     }
     const host = cleanText(req.body?.host ?? node.properties?.ip ?? node.ip ?? '', 253);
     if (!host || !/^[a-zA-Z0-9._:-]+$/.test(host) || host.startsWith('-')) {

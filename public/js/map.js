@@ -9,7 +9,7 @@ const VIEW_KEY = 'lintasjb.mapview';
 const WEIGHT = { backbone: 5.5, feeder: 4.4, distribution: 3.4, drop: 2.4 };
 
 // Perangkat aktif yang bisa di-ping (bukan perangkat pasif seperti ODP/ODC/JC/POP).
-const PINGABLE_TYPES = ['ont', 'olt', 'router', 'server'];
+const PINGABLE_TYPES = ['ont', 'router'];
 function isPingableNode(node) {
   return PINGABLE_TYPES.includes(node?.type);
 }
