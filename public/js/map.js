@@ -8,6 +8,12 @@ const VIEW_KEY = 'lintasjb.mapview';
 
 const WEIGHT = { backbone: 5.5, feeder: 4.4, distribution: 3.4, drop: 2.4 };
 
+// Perangkat aktif yang bisa di-ping (bukan perangkat pasif seperti ODP/ODC/JC/POP).
+const PINGABLE_TYPES = ['ont', 'olt', 'router', 'server'];
+function isPingableNode(node) {
+  return PINGABLE_TYPES.includes(node?.type);
+}
+
 export function createMap(container, options = {}) {
   const opts = {
     mini: false,
@@ -186,7 +192,7 @@ export function createMap(container, options = {}) {
       <div class="row" style="margin-top:8px;gap:6px">${statusPill(node.status)}<span class="muted" style="font-size:9.5px">${esc(node.address || '')}</span></div>
       ${optical}
       ${deviceInfo}
-      ${opts.onPingNode ? `<div class="popup-ping" style="margin-top:8px">
+      ${opts.onPingNode && isPingableNode(node) ? `<div class="popup-ping" style="margin-top:8px">
         <div class="row" style="gap:6px">
           <input type="text" data-ping-host value="${esc(node.properties?.ip || node.ip || '')}" placeholder="IP/host perangkat" style="flex:1;min-width:0;height:28px;font-size:10.5px" />
           <button type="button" class="btn btn-xs btn-soft" data-ping-run>${icon('activity')} Ping</button>
