@@ -188,12 +188,13 @@ router.post(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const cfg = genieConfig(db.settings);
-    await genieacs.refreshDevice(cfg, req.params.id, req.body.objectName || '');
+    const deviceId = await resolveGenieDeviceId(cfg, req.params.id);
+    await genieacs.refreshDevice(cfg, deviceId, req.body.objectName || '');
     pushActivity(db, {
       userId: req.user.id,
       userName: req.user.name,
       action: 'genieacs.refresh',
-      detail: `Mengirim refreshObject ke device ${req.params.id}.`,
+      detail: `Mengirim refreshObject ke device ${deviceId}.`,
     });
     save();
     res.json({ ok: true, message: 'Task refresh dikirim ke GenieACS.' });
@@ -207,12 +208,13 @@ router.post(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const cfg = genieConfig(db.settings);
-    await genieacs.rebootDevice(cfg, req.params.id);
+    const deviceId = await resolveGenieDeviceId(cfg, req.params.id);
+    await genieacs.rebootDevice(cfg, deviceId);
     pushActivity(db, {
       userId: req.user.id,
       userName: req.user.name,
       action: 'genieacs.reboot',
-      detail: `Mengirim task reboot ke device ${req.params.id}.`,
+      detail: `Mengirim task reboot ke device ${deviceId}.`,
     });
     save();
     res.json({ ok: true, message: 'Task reboot dikirim ke perangkat.' });
@@ -351,6 +353,26 @@ router.post(
     res.json({ node, message: 'Serial GenieACS ditautkan ke node.' });
   })
 );
+
+/**
+ * Cocokkan id perangkat dari klien ke `_id` GenieACS sebenarnya.
+ * `_id` sering mengandung `%2D`, dan Express melakukan decodeURIComponent pada
+ * path; pencocokan ulang menghindari `GenieACS HTTP 404: No such device`.
+ */
+async function resolveGenieDeviceId(cfg, raw) {
+  if (!raw) return null;
+  const candidates = [raw];
+  try { candidates.push(decodeURIComponent(raw)); } catch { /* ignore */ }
+  let devices = [];
+  try { devices = await genieacs.listDevices(cfg, { limit: 1000 }); } catch { devices = []; }
+  for (const c of candidates) {
+    const m = devices.find((d) => d.id === c)
+      || devices.find((d) => { try { return decodeURIComponent(d.id || '') === c; } catch { return false; } })
+      || devices.find((d) => (d.serial || '') === c);
+    if (m) return m.id;
+  }
+  return raw; // fallback: teruskan apa adanya
+}
 
 // GenieACS / external webhook (no JWT; optional shared token).
 router.post(
