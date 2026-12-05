@@ -409,6 +409,64 @@ export function openCableModal({ cable = null, fromNodeId = '', toNodeId = '', p
   });
 }
 
+async function mountWifiPanel(container, node) {
+  try {
+    const res = await api.get(`/nodes/${node.id}/wifi`);
+    const wlans = res.wlans || [];
+    if (!wlans.length) {
+      container.innerHTML = '<span class="muted">Konfigurasi WiFi tidak tersedia dari perangkat.</span>';
+      return;
+    }
+    container.innerHTML = `<div style="display:flex;flex-direction:column;gap:8px">
+      <label style="font-size:10.5px">Band / WLAN
+        <select data-wifi-band style="width:100%;height:30px;margin-top:3px">
+          ${wlans.map((w) => `<option value="${esc(w.base)}">${esc(w.index)} · ${esc(w.ssid || '(tanpa nama)')}</option>`).join('')}
+        </select>
+      </label>
+      <label style="font-size:10.5px">Nama WiFi (SSID)
+        <input type="text" data-wifi-ssid maxlength="32" style="width:100%;height:30px;margin-top:3px" />
+      </label>
+      <label style="font-size:10.5px">Password WiFi baru
+        <input type="text" data-wifi-pass maxlength="63" placeholder="kosong = tidak diubah" style="width:100%;height:30px;margin-top:3px" />
+      </label>
+      <button type="button" class="btn btn-xs btn-primary" data-wifi-save>${icon('save')} Simpan WiFi</button>
+      <div class="muted" style="font-size:9.5px" data-wifi-msg></div>
+    </div>`;
+    const bandSel = container.querySelector('[data-wifi-band]');
+    const ssidIn = container.querySelector('[data-wifi-ssid]');
+    const passIn = container.querySelector('[data-wifi-pass]');
+    const msg = container.querySelector('[data-wifi-msg]');
+    const saveBtn = container.querySelector('[data-wifi-save]');
+    const syncSsid = () => { const w = wlans.find((x) => x.base === bandSel.value); ssidIn.value = w ? w.ssid : ''; };
+    bandSel.addEventListener('change', syncSsid);
+    syncSsid();
+    saveBtn.addEventListener('click', async () => {
+      const payload = { base: bandSel.value, ssid: ssidIn.value.trim() };
+      const newPass = passIn.value;
+      if (newPass) {
+        if (newPass.length < 8) { msg.innerHTML = '<span class="text-danger">Password WiFi minimal 8 karakter.</span>'; return; }
+        if (newPass.length > 63) { msg.innerHTML = '<span class="text-danger">Password WiFi maksimal 63 karakter.</span>'; return; }
+        payload.password = newPass;
+      }
+      if (!payload.ssid) { msg.innerHTML = '<span class="text-danger">Nama WiFi (SSID) tidak boleh kosong.</span>'; return; }
+      msg.textContent = 'Mengirim ke perangkat…';
+      saveBtn.disabled = true;
+      try {
+        const r = await api.post(`/nodes/${node.id}/wifi`, payload);
+        msg.innerHTML = `<span class="text-ok">${esc(r.message || 'Perubahan dikirim.')}</span>`;
+        toast.success('WiFi diperbarui', payload.ssid);
+        passIn.value = '';
+        requestRefresh();
+      } catch (err) {
+        msg.innerHTML = `<span class="text-danger">${esc(err?.message || 'Gagal menyimpan WiFi.')}</span>`;
+        errorToast(err);
+      } finally { saveBtn.disabled = false; }
+    });
+  } catch (err) {
+    container.innerHTML = `<span class="text-danger">${esc(err?.message || 'Gagal memuat konfigurasi WiFi.')}</span>`;
+  }
+}
+
 export function openNodeDrawer(node, { onEdit } = {}) {
   if (!node) return;
   const meta = nodeMeta(node.type);
@@ -425,6 +483,7 @@ export function openNodeDrawer(node, { onEdit } = {}) {
     : rxPower < -27 ? 'Sinyal sangat rendah' : rxPower < -24 ? 'Sinyal rendah' : 'Normal';
   const deviceIp = node.ip || node.properties?.ip || '—';
   const uptimeText = node.uptimeSec != null ? fmt.duration(node.uptimeSec) : node.properties?.uptimeSec != null ? fmt.duration(node.properties.uptimeSec) : '—';
+  const canEdit = ['superadmin', 'admin', 'operator'].includes(state.user?.role) && !state.user?.demo;
 
   const body = `
     <div class="row" style="gap:12px;margin-bottom:14px">
@@ -469,6 +528,10 @@ export function openNodeDrawer(node, { onEdit } = {}) {
       <div class="switch-row"><div><b>Kondisi optik</b></div><span class="muted">${esc(opticalNote)}</span></div>
       <small class="muted" style="display:block;margin-top:6px">Status, IP, dan uptime ONT diperbarui dari GenieACS; RX/TX dilengkapi dari OLT saat monitoring berjalan.</small>
     </div>` : ''}
+    ${node.type === 'ont' && node.genieacsSerial && canEdit ? `<div class="form-section" data-wifi-section>
+      <div class="form-section__title">${icon('wifi')} WiFi (GenieACS)</div>
+      <div data-wifi-body class="muted" style="font-size:11px">Memuat konfigurasi WiFi…</div>
+    </div>` : ''}
     ${properties.length ? `<div class="form-section">
       <div class="form-section__title">${icon('database')} Properti</div>
       ${properties.map(([k, v]) => `<div class="switch-row"><div><b>${esc(k)}</b></div><span class="muted">${esc(typeof v === 'object' ? JSON.stringify(v) : v)}</span></div>`).join('')}
@@ -497,6 +560,11 @@ export function openNodeDrawer(node, { onEdit } = {}) {
       root.querySelector('[data-fault]')?.addEventListener('click', () => {
         import('./router.js').then(({ navigate }) => navigate('faults', { faultId: fault.id }));
       });
+      // ---- WiFi (GenieACS) ----
+      const wifiBody = root.querySelector('[data-wifi-body]');
+      if (wifiBody && node.type === 'ont' && node.genieacsSerial && canEdit) {
+        mountWifiPanel(wifiBody, node);
+      }
       root.querySelector('[data-delete]')?.addEventListener('click', async () => {
         const ok = await confirmDialog({
           title: 'Hapus node?',

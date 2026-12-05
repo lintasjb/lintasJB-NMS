@@ -7,6 +7,8 @@ import { promisify } from 'node:util';
 import { getDb } from '../lib/store.js';
 import { requireAuth, requireRole } from '../lib/auth.js';
 import { pushActivity } from '../lib/faults.js';
+import { routerConfig } from '../lib/router-config.js';
+import * as mikrotik from '../adapters/mikrotik.js';
 import {
   asyncHandler,
   blockDemo,
@@ -24,6 +26,48 @@ function isPrivateLan(value) {
   const m = h.match(/^172\.(\d+)\./);
   if (m && Number(m[1]) >= 16 && Number(m[1]) <= 31) return true;
   return false;
+}
+
+function parseMs(value) {
+  const m = String(value ?? '').match(/[\d.]+/);
+  return m ? Number(m[0]) : null;
+}
+
+function parseRouterPing(rows, count) {
+  const list = Array.isArray(rows) ? rows : [];
+  const last = list[list.length - 1] || {};
+  let lossPercent = Number(last['packet-loss'] ?? last.packetLoss);
+  if (!Number.isFinite(lossPercent)) {
+    const total = list.length || count;
+    const recv = list.filter((r) => {
+      if (r.received !== undefined) return Number(r.received) > 0;
+      if (r['packet-loss'] !== undefined) return r['packet-loss'] !== '100' && r['packet-loss'] !== '100.0';
+      return String(r.status || '').toLowerCase() !== 'timeout';
+    }).length;
+    lossPercent = total ? Math.round(((total - recv) / total) * 100) : 100;
+  }
+  const avgMs = parseMs(last['avg-rtt']) ?? parseMs(last.time) ?? parseMs(last['min-rtt']);
+  const received = Math.round(((1 - lossPercent / 100) * (list.length || count)) * 100) / 100;
+  return { transmitted: count, received, lossPercent, avgMs };
+}
+
+/** Ping host lewat router site pada project yang sama (untuk jaringan LAN/privat). */
+async function pingViaProjectRouter(db, node, host, count = 4) {
+  const routers = (db.routers || []).filter((r) => r.enabled !== false);
+  const inProject = routers.filter((r) => r.projectId === node.projectId);
+  const candidates = (inProject.length ? inProject : routers).sort(
+    (a, b) => (a.transport === 'api' ? 0 : 1) - (b.transport === 'api' ? 0 : 1)
+  );
+  for (const r of candidates) {
+    try {
+      const result = await mikrotik.pingViaRouter(routerConfig(r), host, count);
+      const stats = parseRouterPing(result.rows, count);
+      return { router: r.name, transport: result.transport, ...stats };
+    } catch {
+      // coba router berikutnya
+    }
+  }
+  return null;
 }
 
 function parsePing(output) {
@@ -55,13 +99,32 @@ router.post(
       throw httpError(400, 'Host/IP tidak valid. Gunakan alamat IPv4, IPv6, atau hostname.');
     }
     if (isPrivateLan(host)) {
+      // Server NMS (VPS) tidak bisa menjangkau LAN. Coba ping lewat router site.
+      const routerResult = await pingViaProjectRouter(db, node, host, 4);
+      if (routerResult) {
+        pushActivity(db, {
+          userId: req.user.id,
+          userName: req.user.name,
+          projectId: node.projectId,
+          action: 'node.ping',
+          detail: `Ping ${node.name} → ${host} lewat router ${routerResult.router} (loss ${routerResult.lossPercent}%).`,
+        });
+        return res.json({
+          ok: true,
+          host,
+          source: 'router',
+          reachable: routerResult.lossPercent < 100,
+          router: routerResult.router,
+          ...routerResult,
+        });
+      }
       return res.json({
         ok: false,
         host,
         reason: 'private-network',
         reachable: false,
         lossPercent: 100,
-        message: `${host} adalah alamat privat (LAN). Server NMS berada di VPS sehingga tidak dapat menjangkau jaringan lokal tersebut. Gunakan IP publik/DDNS perangkat.`,
+        message: `${host} adalah alamat privat (LAN) dan tidak ada router aktif di project ini yang bisa menjangkau jaringan lokal. Gunakan IP publik/DDNS perangkat, atau pastikan router site menyala.`,
       });
     }
     const win = process.platform === 'win32';

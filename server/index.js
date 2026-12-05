@@ -19,6 +19,7 @@ import billingRoutes from './routes/billing.js';
 import adminRoutes from './routes/admin.js';
 import spliceRoutes from './routes/splices.js';
 import pingRoutes from './routes/ping.js';
+import wifiRoutes from './routes/wifi.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -149,6 +150,7 @@ app.use('/api', billingRoutes);
 app.use('/api', adminRoutes);
 app.use('/api', spliceRoutes);
 app.use('/api', pingRoutes);
+app.use('/api', wifiRoutes);
 
 app.use('/api', (req, res) => {
   res.status(404).json({ error: `Endpoint API tidak ditemukan: ${req.method} ${req.originalUrl}` });
