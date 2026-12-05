@@ -4,6 +4,7 @@ import { routerConfig } from './lib/router-config.js';
 import { oltConfig } from './lib/olt-config.js';
 import { emitEvent } from './lib/events.js';
 import { createAlarm, resolveAlarmByKey, createFault, repairFault } from './lib/faults.js';
+import { propagateNetworkStatus } from './lib/topology.js';
 import * as genieacs from './adapters/genieacs.js';
 import * as hioso from './adapters/hioso.js';
 import * as mikrotik from './adapters/mikrotik.js';
@@ -457,6 +458,12 @@ export async function runMonitor(reason = 'manual', { force = false } = {}) {
     const projectIds = [...new Set(db.nodes.map((n) => n.projectId).filter(Boolean))];
     correlateCableFaults(db, projectIds, result.createdFaults, settings);
     resolveRecoveredFaults(db, settings);
+    // Propagasi topologi: perangkat pasif mengikuti gangguan hulu & kabel rute putus.
+    const topo = propagateNetworkStatus(db, projectIds, { at: result.at });
+    result.topology = topo.results;
+    if (topo.changedNodeIds.length) {
+      emitEvent('nodes', { source: 'topology', affectedNodeIds: topo.changedNodeIds });
+    }
     db.cache.lastMonitorAt = result.at;
     db.cache.monitorError = result.errors.length ? result.errors.join(' | ') : null;
     result.durationMs = Date.now() - started;

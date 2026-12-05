@@ -18,6 +18,7 @@ import {
   uid,
 } from '../lib/faults.js';
 import { pathLength, pointAtDistance, formatDistance } from '../lib/geo.js';
+import { propagateNetworkStatus } from '../lib/topology.js';
 import { emitEvent } from '../lib/events.js';
 import { cloneProject, createProject } from '../lib/projects.js';
 import { BASEMAPS } from '../basemaps.js';
@@ -832,6 +833,7 @@ router.post(
     const projectNodes = db.nodes.filter((n) => n.projectId === cable.projectId);
     const nearestOdp = nearestNode(projectNodes, result.fault.point, ['odp', 'closure', 'odc']);
     const nearestAny = nearestNode(projectNodes, result.fault.point);
+    propagateNetworkStatus(db, [cable.projectId]);
     save();
     res.status(201).json({
       ...result,
@@ -863,6 +865,7 @@ router.post(
       description: cleanText(req.body.description, 500) || 'Simulasi gangguan perangkat untuk validasi alarm dan animasi.',
       user: req.user,
     });
+    propagateNetworkStatus(db, [node.projectId]);
     save();
     res.status(201).json(result);
   })
@@ -907,6 +910,7 @@ router.post(
     const fault = db.faults.find((f) => f.id === req.params.id);
     if (!fault) throw httpError(404, 'Gangguan tidak ditemukan.');
     repairFault(db, fault, { user: req.user });
+    propagateNetworkStatus(db, [fault.projectId]);
     save();
     res.json({ fault, message: 'Gangguan dipulihkan. Kabel kembali normal.' });
   })
@@ -924,6 +928,7 @@ router.delete(
     if (fault.status === 'active') repairFault(db, fault, { user: req.user });
     db.faults = db.faults.filter((f) => f.id !== req.params.id);
     db.alarms = db.alarms.filter((a) => a.faultId !== fault.id);
+    propagateNetworkStatus(db, [fault.projectId]);
     save();
     res.json({ ok: true });
   })
