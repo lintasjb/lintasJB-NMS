@@ -915,7 +915,7 @@ export async function render(view) {
       if (target.matches('[data-genie-test]')) {
         target.disabled = true;
         try {
-          const result = await api.integration.genieacsTest({});
+          const result = await api.integration.genieacsTest({ projectId: state.projectId });
           toast.success('GenieACS terhubung', result.message || `${result.deviceCount || 0} device terbaca.`);
         } catch (err) { toast.error('GenieACS tidak terhubung', err.message); }
         finally { target.disabled = false; }
@@ -934,7 +934,7 @@ export async function render(view) {
       }
       const gRefresh = target.dataset.genieRefresh;
       if (gRefresh) {
-        try { await api.integration.genieacsRefresh(gRefresh); toast.success('Refresh dikirim', 'Task refreshObject dikirim ke GenieACS.'); }
+        try { await api.integration.genieacsRefresh(gRefresh, state.projectId); toast.success('Refresh dikirim', 'Task refreshObject dikirim ke GenieACS.'); }
         catch (err) { errorToast(err); }
         return;
       }
@@ -942,7 +942,7 @@ export async function render(view) {
       if (gReboot) {
         const ok = await confirmDialog({ title: 'Reboot ONT?', message: 'Perangkat akan reboot dan koneksi pelanggan terputus sementara.', confirmText: 'Reboot ONT', danger: true });
         if (!ok) return;
-        try { await api.integration.genieacsReboot(gReboot); toast.success('Reboot dikirim', 'Task reboot dikirim ke perangkat.'); }
+        try { await api.integration.genieacsReboot(gReboot, state.projectId); toast.success('Reboot dikirim', 'Task reboot dikirim ke perangkat.'); }
         catch (err) { errorToast(err); }
         return;
       }

@@ -37,7 +37,7 @@ function sectionHead(title, desc, iconName) {
 
 async function saveSettings(patch, message = 'Pengaturan disimpan.') {
   try {
-    const res = await api.put('/settings', patch);
+    const res = await api.put(`/settings${api.qs({ projectId: state.projectId })}`, patch);
     if (res?.settings) state.settings = res.settings;
     toast.success('Tersimpan', res?.message || message);
     requestRefresh();
@@ -701,6 +701,7 @@ function bindIntegrations(content) {
     try {
       toast.info('Menguji GenieACS', 'Menghubungi endpoint NBI…');
       const result = await api.integration.genieacsTest({
+        projectId: state.projectId,
         url: values.url,
         username: values.username,
         password: values.password || undefined,
@@ -1114,7 +1115,7 @@ async function bindBilling(content) {
       try {
         const res = await api.post(`/billing/orders/${pay.dataset.pay}/pay`, { activate: true });
         toast.success('Pembayaran terverifikasi', res.message || 'Lisensi diaktifkan.');
-        if (res.active) {
+        if (res.active && (!res.order?.userId || res.order.userId === state.user?.id)) {
           state.license = res.active;
           if (res.key) state.licenseKey = res.key;
         }
@@ -1259,7 +1260,9 @@ async function loadUsers(content) {
       <div class="avatar">${esc(fmt.initials(u.name))}</div>
       <div class="user-row__info"><b>${esc(u.name)}${u.id === state.user?.id ? ' (Anda)' : ''}</b><span>${esc(u.email)} · ${esc(u.company || '—')} · login ${u.lastLoginAt ? esc(fmt.ago(u.lastLoginAt)) : 'belum pernah'}</span></div>
       <label class="field" style="min-width:130px"><span>Role</span><select data-user-role="${esc(u.id)}">
-        ${Object.entries(ROLE_LABEL).map(([value, label]) => `<option value="${value}" ${u.role === value ? 'selected' : ''}>${esc(label)}</option>`).join('')}
+        ${Object.entries(ROLE_LABEL)
+          .filter(([value]) => value !== 'superadmin' || isSuperadmin())
+          .map(([value, label]) => `<option value="${value}" ${u.role === value ? 'selected' : ''}>${esc(label)}</option>`).join('')}
       </select></label>
       <label class="field" style="min-width:110px"><span>Status</span><select data-user-status="${esc(u.id)}">
         <option value="active" ${u.status !== 'disabled' ? 'selected' : ''}>Aktif</option>

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { buildSeed } from '../seed.js';
 import { BASEMAP_IDS, LEGACY_BASEMAP_IDS } from '../basemaps.js';
+import { ensureGenieMaps, migrateLegacyGenieacs } from './genieacs-config.js';
 
 const DATA_DIR = process.env.DATA_DIR
   ? path.resolve(process.env.DATA_DIR)
@@ -52,6 +53,7 @@ function normalize(db) {
   if (!db.cache.olts) db.cache.olts = {};
   if (!db.cache.routers) db.cache.routers = {};
   if (!db.cache.genieacs) db.cache.genieacs = { devices: [], faults: [], lastRunAt: null };
+  ensureGenieMaps(db);
   if (!db.license || !db.license.id) {
     // Migrate legacy installations: seed only licensing fields.
     const trial = buildSeed();
@@ -78,6 +80,7 @@ function normalize(db) {
     g.passwordEnc = g.password;
     delete g.password;
   }
+  if (migrateLegacyGenieacs(db)) dirty = true;
   // Router MikroTik selalu memakai koneksi nyata (mode simulasi dihapus).
   for (const r of db.routers) {
     r.simulated = false;

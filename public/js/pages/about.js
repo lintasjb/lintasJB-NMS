@@ -265,7 +265,6 @@ export async function render(view) {
   view.querySelector('[data-about-map]')?.addEventListener('click', () => navigate('map'));
   view.querySelector('[data-about-copy]')?.addEventListener('click', async () => {
     await copyText(systemInfoText(info));
-    toast.success('Info sistem disalin', 'Ringkasan versi, runtime, dan lisensi tersalin ke clipboard.');
   });
 }
 

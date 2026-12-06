@@ -9,6 +9,7 @@ import { licenseStatusFor } from '../lib/license.js';
 import { pushActivity, uid } from '../lib/faults.js';
 import { emitEvent } from '../lib/events.js';
 import { BASEMAPS } from '../basemaps.js';
+import { propagateNetworkStatus } from '../lib/topology.js';
 import { asyncHandler, cleanText, httpError, requireFields, resolveProject, visibleProjects } from './helpers.js';
 
 const router = express.Router();
@@ -158,8 +159,8 @@ function geometryOf(placemark) {
       const path = parseCoordPath(outer?.value ?? outer);
       if (path.length > 1) lines.push(path);
     }
-    for (const value of Object.values(obj)) {
-      if (value && typeof value === 'object' && !['Point', 'LineString', 'Polygon', 'coordinates'].includes(value)) {
+    for (const [key, value] of Object.entries(obj)) {
+      if (value && typeof value === 'object' && !['Point', 'LineString', 'Polygon', 'coordinates'].includes(key)) {
         walk(value);
       }
     }
@@ -419,7 +420,7 @@ router.post(
       return;
     }
     const lic = licenseStatusFor(db, req.user);
-    const capacity = Math.max(0, (lic.maxNodes || 0) - (lic.nodeCount || 0));
+    const capacity = lic.valid ? Math.max(0, (lic.maxNodes || 0) - (lic.nodeCount || 0)) : 0;
     const createdNodes = [];
     const createdCables = [];
     const now = new Date().toISOString();
@@ -483,6 +484,7 @@ router.post(
       db.cables.push(cable);
       createdCables.push(cable);
     }
+    propagateNetworkStatus(db, [project.id]);
     pushActivity(db, {
       userId: req.user.id,
       userName: req.user.name,

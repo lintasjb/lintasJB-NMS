@@ -25,9 +25,12 @@ import {
   clampNumber,
   cleanText,
   httpError,
+  isDemoUser,
   requireFields,
+  resolveProject,
   sanitizeSettings,
 } from './helpers.js';
+import { ensureProjectGenieSettings } from '../lib/genieacs-config.js';
 
 const router = express.Router();
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
@@ -53,10 +56,11 @@ router.get(
   requireAuth,
   asyncHandler(async (req, res) => {
     const db = getDb();
+    const project = resolveProject(req, { required: false });
     res.json({
-      settings: sanitizeSettings(db.settings, req.user),
+      settings: sanitizeSettings(db.settings, req.user, project?.id || null),
       basemaps: BASEMAPS,
-      license: licenseStatus(db.license, db.nodes.length),
+      license: licenseStatusFor(db, req.user),
     });
   })
 );
@@ -68,6 +72,7 @@ router.put(
   asyncHandler(async (req, res) => {
     const db = getDb();
     const body = req.body || {};
+    const project = resolveProject(req, { required: false });
     const s = db.settings;
 
     if (body.branding && typeof body.branding === 'object') {
@@ -128,8 +133,14 @@ router.put(
     }
 
     if (body.integrations?.genieacs && typeof body.integrations.genieacs === 'object') {
+      if (isDemoUser(req.user)) {
+        throw httpError(403, 'Akun demo tidak dapat mengubah konfigurasi GenieACS.');
+      }
+      if (!project) {
+        throw httpError(400, 'Pilih project terlebih dahulu untuk menyimpan konfigurasi GenieACS.');
+      }
       const g = body.integrations.genieacs;
-      const target = s.integrations.genieacs;
+      const target = ensureProjectGenieSettings(db, project.id);
       if (g.enabled !== undefined) target.enabled = Boolean(g.enabled);
       if (g.url !== undefined) {
         const url = cleanText(g.url, 300).replace(/\/+$/, '');
@@ -168,8 +179,10 @@ router.put(
     });
     save();
     scheduleMonitor();
-    emitEvent('settings', { settings: sanitizeSettings(s, req.user) });
-    res.json({ settings: sanitizeSettings(s, req.user), message: 'Pengaturan disimpan.' });
+    const pid = project?.id || null;
+    const sanitized = sanitizeSettings(s, req.user, pid);
+    emitEvent('settings', { projectId: pid, settings: sanitized });
+    res.json({ settings: sanitized, message: 'Pengaturan disimpan.' });
   })
 );
 

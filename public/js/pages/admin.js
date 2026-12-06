@@ -494,12 +494,7 @@ async function openViewPassword(user) {
       onMount(apiRef, root) {
         root.querySelector('[data-cancel]')?.addEventListener('click', apiRef.close);
         root.querySelector('[data-copy-password]')?.addEventListener('click', async () => {
-          try {
-            await copyText(res.password);
-            toast.success('Password disalin', 'Password berhasil disalin ke clipboard.');
-          } catch {
-            errorToast(new Error('Gagal menyalin password.'));
-          }
+          await copyText(res.password);
         });
       },
     });

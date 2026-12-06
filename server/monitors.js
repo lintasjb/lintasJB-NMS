@@ -1,7 +1,12 @@
 import { getDb, save } from './lib/store.js';
-import { unseal } from './lib/secret.js';
 import { routerConfig } from './lib/router-config.js';
 import { oltConfig } from './lib/olt-config.js';
+import {
+  genieConfigForProject,
+  projectGenieCache,
+  projectGenieSettings,
+  setProjectGenieCache,
+} from './lib/genieacs-config.js';
 import { emitEvent } from './lib/events.js';
 import { createAlarm, resolveAlarmByKey, createFault, repairFault } from './lib/faults.js';
 import { propagateNetworkStatus } from './lib/topology.js';
@@ -23,21 +28,11 @@ function normKey(value) {
   return String(value || '').replace(/[^a-z0-9]/gi, '').toUpperCase();
 }
 
-function genieConfig(settings) {
-  const g = settings.integrations?.genieacs || {};
-  return {
-    ...g,
-    url: g.url,
-    username: g.username || '',
-    password: unseal(g.passwordEnc),
-    offlineAfterSec: Number(g.offlineAfterSec || settings.monitor?.offlineAfterSec || 600),
-  };
-}
-
-/** True bila ONT ini benar-benar dikelola GenieACS, sehingga ACS jadi sumber status/IP/uptime. */
-function genieacsOwnsOnt(db, settings, node) {
-  if (!node.genieacsSerial || !settings.integrations?.genieacs?.enabled) return false;
-  const devices = db.cache?.genieacs?.devices || [];
+/** True bila ONT ini benar-benar dikelola GenieACS pada project-nya, sehingga ACS jadi sumber status/IP/uptime. */
+function genieacsOwnsOnt(db, _settings, node) {
+  if (!node.genieacsSerial || !node.projectId) return false;
+  if (!projectGenieSettings(db, node.projectId).enabled) return false;
+  const devices = projectGenieCache(db, node.projectId).devices || [];
   return devices.some((d) => normKey(d.serial) === normKey(node.genieacsSerial));
 }
 
@@ -81,13 +76,6 @@ function correlateCableFaults(db, projectIds, createdFaults, settings) {
         description: `${onts.length} ONT di ${parent?.name || 'ODP'} offline bersamaan. Sistem mengkorelasikan gangguan pada ${cable.name}.`,
       });
       createdFaults.push(result.fault);
-      emitEvent('fault', {
-        fault: result.fault,
-        cable: result.cable,
-        alarm: result.alarm,
-        affected: result.affected,
-      });
-      emitEvent('alarm', { alarm: result.alarm });
     }
   }
 }
@@ -110,116 +98,142 @@ function resolveRecoveredFaults(db, settings) {
 }
 
 async function pollGenieacs(db, settings, result, created) {
-  const cfg = genieConfig(settings);
-  if (!cfg.enabled) {
+  const targets = (db.projects || []).filter((p) => {
+    if (p.demo || p.isDemo) return false;
+    const g = projectGenieSettings(db, p.id);
+    return Boolean(g.enabled && g.url);
+  });
+  if (!targets.length) {
     result.genieacs = { skipped: true, reason: 'disabled' };
     return;
   }
-  try {
-    const devices = await genieacs.listDevices(cfg, { limit: 300 });
-    const faults = await genieacs.listFaults(cfg, { limit: 50 }).catch(() => []);
-    const at = nowIso();
-    db.cache.genieacs = {
-      devices,
-      faults,
-      lastRunAt: at,
-      error: null,
-      online: devices.filter((d) => d.online).length,
-      offline: devices.filter((d) => !d.online).length,
-    };
-    const projectIds = new Set();
-    let changed = 0;
-    // Tautkan ONT ke device GenieACS. ONT hasil impor OLT menyimpan serial MAC
-    // di genieacsSerial sehingga tidak pernah cocok dengan serial ACS. Login
-    // PPPoE perangkat (mis. "cry02ajat") sama dengan nama/kode ONT, jadi dipakai
-    // sebagai kunci pencocokan cadangan.
-    const serialSet = new Set(devices.map((d) => normKey(d.serial)));
-    const linkedToDevice = (n) => Boolean(n.genieacsSerial) && serialSet.has(normKey(n.genieacsSerial));
-    const ontByName = new Map();
-    for (const n of db.nodes) {
-      if (n.type !== 'ont') continue;
-      for (const key of [normKey(n.name), normKey(n.code)]) {
-        if (!key) continue;
-        if (!ontByName.has(key)) ontByName.set(key, new Set());
-        ontByName.get(key).add(n);
+  const affectedProjects = new Set();
+  let totalDevices = 0;
+  let totalOnline = 0;
+  let totalOffline = 0;
+  let totalChanged = 0;
+  let totalFaults = 0;
+
+  for (const project of targets) {
+    const cfg = genieConfigForProject(db, project.id);
+    try {
+      const devices = await genieacs.listDevices(cfg, { limit: 300 });
+      const faults = await genieacs.listFaults(cfg, { limit: 50 }).catch(() => []);
+      const at = nowIso();
+      const onlineCount = devices.filter((d) => d.online).length;
+      const offlineCount = devices.filter((d) => !d.online).length;
+      setProjectGenieCache(db, project.id, {
+        devices,
+        faults,
+        lastRunAt: at,
+        error: null,
+        online: onlineCount,
+        offline: offlineCount,
+      });
+
+      const projectOnts = db.nodes.filter((n) => n.projectId === project.id && n.type === 'ont');
+      let changed = 0;
+      const serialSet = new Set(devices.map((d) => normKey(d.serial)));
+      const linkedToDevice = (n) => Boolean(n.genieacsSerial) && serialSet.has(normKey(n.genieacsSerial));
+      const ontByName = new Map();
+      for (const n of projectOnts) {
+        for (const key of [normKey(n.name), normKey(n.code)]) {
+          if (!key) continue;
+          if (!ontByName.has(key)) ontByName.set(key, new Set());
+          ontByName.get(key).add(n);
+        }
       }
-    }
-    for (const dev of devices) {
-      const pppoe = normKey(dev.pppoeUser);
-      if (!pppoe) continue;
-      const candidates = [...(ontByName.get(pppoe) || [])];
-      if (candidates.length !== 1) continue;
-      const node = candidates[0];
-      if (linkedToDevice(node)) continue;
-      node.genieacsSerial = dev.serial;
-      node.updatedAt = at;
-      changed += 1;
-    }
-    for (const node of db.nodes) {
-      if (node.type !== 'ont' || !linkedToDevice(node)) continue;
-      const dev = devices.find((d) => normKey(d.serial) === normKey(node.genieacsSerial));
-      if (!dev) continue;
-      projectIds.add(node.projectId);
-      const next = dev.online ? 'online' : 'offline';
-      if (node.status !== next) {
-        node.status = next;
+      for (const dev of devices) {
+        const pppoe = normKey(dev.pppoeUser);
+        if (!pppoe) continue;
+        const candidates = [...(ontByName.get(pppoe) || [])];
+        if (candidates.length !== 1) continue;
+        const node = candidates[0];
+        if (linkedToDevice(node)) continue;
+        node.genieacsSerial = dev.serial;
         node.updatedAt = at;
         changed += 1;
       }
-      node.lastSeenAt = dev.lastInform || node.lastSeenAt;
-      node.rxPower = dev.rxPower ?? node.rxPower;
-      node.txPower = dev.txPower ?? node.txPower;
-      if (dev.ip) node.ip = dev.ip;
-      if (dev.uptime !== null && dev.uptime !== undefined) node.uptimeSec = dev.uptime;
-      const key = `genieacs:offline:${dev.serial}`;
-      if (!dev.online) {
-        raise(
-          db,
-          {
-            projectId: node.projectId,
-            severity: 'major',
-            category: 'device',
-            nodeId: node.id,
-            source: 'genieacs',
-            dedupeKey: key,
-            title: `ONT offline: ${node.name}`,
-            message: `GenieACS tidak menerima inform dari ${dev.serial} sejak ${dev.lastInform || 'tidak diketahui'}.`,
-          },
-          created
-        );
-      } else {
-        resolveAlarmByKey(db, key);
+      for (const node of projectOnts) {
+        if (!linkedToDevice(node)) continue;
+        const dev = devices.find((d) => normKey(d.serial) === normKey(node.genieacsSerial));
+        if (!dev) continue;
+        affectedProjects.add(project.id);
+        const next = dev.online ? 'online' : 'offline';
+        if (node.status !== next) {
+          node.status = next;
+          node.updatedAt = at;
+          changed += 1;
+        }
+        node.lastSeenAt = dev.lastInform || node.lastSeenAt;
+        node.rxPower = dev.rxPower ?? node.rxPower;
+        node.txPower = dev.txPower ?? node.txPower;
+        if (dev.ip) node.ip = dev.ip;
+        if (dev.uptime !== null && dev.uptime !== undefined) node.uptimeSec = dev.uptime;
+        const key = `genieacs:offline:${project.id}:${dev.serial}`;
+        if (!dev.online) {
+          raise(
+            db,
+            {
+              projectId: project.id,
+              severity: 'major',
+              category: 'device',
+              nodeId: node.id,
+              source: 'genieacs',
+              dedupeKey: key,
+              title: `ONT offline: ${node.name}`,
+              message: `GenieACS tidak menerima inform dari ${dev.serial} sejak ${dev.lastInform || 'tidak diketahui'}.`,
+            },
+            created
+          );
+        } else {
+          resolveAlarmByKey(db, key);
+          resolveAlarmByKey(db, `genieacs:offline:${dev.serial}`);
+        }
       }
+      resolveAlarmByKey(db, `genieacs:down:${project.id}`);
+      resolveAlarmByKey(db, 'genieacs:down');
+      totalDevices += devices.length;
+      totalOnline += onlineCount;
+      totalOffline += offlineCount;
+      totalChanged += changed;
+      totalFaults += faults.length;
+    } catch (err) {
+      setProjectGenieCache(db, project.id, {
+        ...projectGenieCache(db, project.id),
+        lastRunAt: nowIso(),
+        error: err.message,
+      });
+      raise(
+        db,
+        {
+          projectId: project.id,
+          severity: 'major',
+          category: 'system',
+          source: 'genieacs',
+          dedupeKey: `genieacs:down:${project.id}`,
+          title: `GenieACS tidak dapat dihubungi (${project.name})`,
+          message: err.message,
+        },
+        created
+      );
+      result.errors.push(`GenieACS (${project.name}): ${err.message}`);
     }
-    correlateCableFaults(db, projectIds, result.createdFaults, settings);
-    resolveRecoveredFaults(db, settings);
-    resolveAlarmByKey(db, 'genieacs:down');
-    result.genieacs = {
-      total: devices.length,
-      online: db.cache.genieacs.online,
-      offline: db.cache.genieacs.offline,
-      changed,
-      faults: faults.length,
-    };
-    if (changed) emitEvent('nodes', { source: 'genieacs' });
-  } catch (err) {
-    db.cache.genieacs = { ...(db.cache.genieacs || {}), lastRunAt: nowIso(), error: err.message };
-    raise(
-      db,
-      {
-        projectId: null,
-        severity: 'major',
-        category: 'system',
-        source: 'genieacs',
-        dedupeKey: 'genieacs:down',
-        title: 'GenieACS tidak dapat dihubungi',
-        message: err.message,
-      },
-      created
-    );
-    result.genieacs = { error: err.message };
-    result.errors.push(`GenieACS: ${err.message}`);
   }
+
+  if (affectedProjects.size) {
+    correlateCableFaults(db, affectedProjects, result.createdFaults, settings);
+    resolveRecoveredFaults(db, settings);
+  }
+  result.genieacs = {
+    projects: targets.length,
+    total: totalDevices,
+    online: totalOnline,
+    offline: totalOffline,
+    changed: totalChanged,
+    faults: totalFaults,
+  };
+  if (totalChanged) emitEvent('nodes', { source: 'genieacs' });
 }
 
 function findOntNode(db, olt, onu) {

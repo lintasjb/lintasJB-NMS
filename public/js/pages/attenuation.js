@@ -180,8 +180,7 @@ export async function render(view) {
         `Jarak maksimal: ${Number.isFinite(last.maxKm) ? round(last.maxKm, 2) + ' km' : 'tanpa batas'}`,
         `Status: ${last.ok ? 'LAYAK' : 'TIDAK LAYAK'}`,
       ].join('\n');
-      try { await copyText(text); toast.success('Ringkasan disalin'); }
-      catch { toast.warn('Gagal menyalin', 'Salin manual dari layar.'); }
+      await copyText(text);
     });
   }
 

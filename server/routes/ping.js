@@ -4,7 +4,7 @@
 import express from 'express';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { getDb } from '../lib/store.js';
+import { getDb, save } from '../lib/store.js';
 import { requireAuth, requireRole } from '../lib/auth.js';
 import { pushActivity } from '../lib/faults.js';
 import { routerConfig } from '../lib/router-config.js';
@@ -113,6 +113,7 @@ router.post(
           action: 'node.ping',
           detail: `Ping ${node.name} → ${host} lewat router ${routerResult.router} (loss ${routerResult.lossPercent}%).`,
         });
+        save();
         return res.json({
           ok: true,
           host,
@@ -152,6 +153,7 @@ router.post(
       action: 'node.ping',
       detail: `Ping ${node.name} → ${host}${stats.lossPercent !== null ? ` (loss ${stats.lossPercent}%)` : ''}.`,
     });
+    save();
     res.json({
       ok: true,
       host,

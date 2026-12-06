@@ -23,19 +23,22 @@ export function pointAtDistance(path = [], targetM = 0) {
   const total = pathLength(path);
   if (!total) return null;
   let remaining = Math.max(0, Math.min(total, Number(targetM) || 0));
+  let walked = 0;
   for (let i = 1; i < path.length; i += 1) {
     const a = path[i - 1];
     const b = path[i];
     const seg = haversine(a, b);
     if (remaining <= seg || i === path.length - 1) {
-      const t = seg ? remaining / seg : 0;
+      const t = seg ? Math.max(0, Math.min(1, remaining / seg)) : 0;
+      const distanceM = walked + seg * t;
       return {
         point: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t],
-        distanceM: total - seg + Math.min(remaining, seg),
+        distanceM,
         totalM: total,
-        ratio: (total - seg + Math.min(remaining, seg)) / total,
+        ratio: total > 0 ? distanceM / total : 0,
       };
     }
+    walked += seg;
     remaining -= seg;
   }
   return { point: path[path.length - 1], distanceM: total, totalM: total, ratio: 1 };

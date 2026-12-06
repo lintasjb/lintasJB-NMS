@@ -21,6 +21,7 @@ import { pathLength, pointAtDistance, formatDistance } from '../lib/geo.js';
 import { propagateNetworkStatus } from '../lib/topology.js';
 import { emitEvent } from '../lib/events.js';
 import { cloneProject, createProject } from '../lib/projects.js';
+import { projectGenieCache } from '../lib/genieacs-config.js';
 import { BASEMAPS } from '../basemaps.js';
 import { CABLE_ANIMATION_TYPES } from '../../public/js/cable-animations.js';
 import {
@@ -50,8 +51,8 @@ const ANIMATIONS = CABLE_ANIMATION_TYPES;
 const FAULT_SOURCES = ['manual', 'otdr', 'posgis', 'genieacs', 'hioso', 'mikrotik', 'auto'];
 
 function publicOlt(olt) {
-  const { passwordEnc, ...rest } = olt;
-  return { ...rest, hasPassword: hasSecret(passwordEnc) };
+  const { passwordEnc, sshKeyEnc, sshPassEnc, ...rest } = olt;
+  return { ...rest, hasPassword: hasSecret(passwordEnc), hasSshKey: hasSecret(sshKeyEnc) };
 }
 
 function publicRouter(r) {
@@ -142,6 +143,9 @@ function nodeFromBody(body, project, existing = null) {
   if (!Number.isFinite(lng) || lng < -180 || lng > 180) throw httpError(400, 'Longitude tidak valid.');
   const status = String(body.status ?? existing?.status ?? 'online');
   if (!NODE_STATUS.includes(status)) throw httpError(400, 'Status node tidak valid.');
+  const ip = body.ip !== undefined
+    ? cleanText(body.ip, 80)
+    : existing?.ip ?? '';
   return {
     ...(existing || {}),
     projectId: project.id,
@@ -157,6 +161,7 @@ function nodeFromBody(body, project, existing = null) {
     vendor: cleanText(body.vendor ?? existing?.vendor, 80),
     model: cleanText(body.model ?? existing?.model, 80),
     serial: cleanText(body.serial ?? existing?.serial, 80),
+    ip,
     capacity: clampNumber(body.capacity ?? existing?.capacity, 0, 100000, 0),
     usedPorts: clampNumber(body.usedPorts ?? existing?.usedPorts, 0, 100000, 0),
     genieacsSerial: cleanText(body.genieacsSerial ?? existing?.genieacsSerial, 80),
@@ -362,9 +367,11 @@ router.get(
       : db.routers
           .filter((r) => allowedIds.has(r.projectId))
           .filter((r) => !projectId || r.projectId === projectId);
+    const genieCache = projectId && !demo ? projectGenieCache(db, projectId) : { devices: [], faults: [] };
+
     res.json({
       user: publicUser(req.user),
-      settings: sanitizeSettings(db.settings, req.user),
+      settings: sanitizeSettings(db.settings, req.user, projectId),
       license,
       licenseKey: keyForUser(db, req.user),
       basemaps: BASEMAPS,
@@ -384,9 +391,9 @@ router.get(
       activity,
       integrations: {
         genieacs: {
-          ...db.cache.genieacs,
-          devices: demo ? [] : (db.cache.genieacs.devices || []).slice(0, 300),
-          faults: demo ? [] : (db.cache.genieacs.faults || []).slice(0, 50),
+          ...genieCache,
+          devices: demo ? [] : (genieCache.devices || []).slice(0, 300),
+          faults: demo ? [] : (genieCache.faults || []).slice(0, 50),
         },
         olts: olts.map(publicOlt),
         routers: routers.map(publicRouter),
@@ -533,6 +540,13 @@ router.delete(
     db.alarms = db.alarms.filter((a) => a.projectId !== project.id);
     db.olts = db.olts.filter((o) => o.projectId !== project.id);
     db.routers = db.routers.filter((r) => r.projectId !== project.id);
+    db.splices = (db.splices || []).filter((s) => s.projectId !== project.id);
+    if (db.settings?.integrations?.genieacsByProject) {
+      delete db.settings.integrations.genieacsByProject[project.id];
+    }
+    if (db.cache?.genieacsByProject) {
+      delete db.cache.genieacsByProject[project.id];
+    }
     pushActivity(db, {
       userId: req.user.id,
       userName: req.user.name,
@@ -570,6 +584,7 @@ router.get(
 router.post(
   '/nodes',
   requireAuth,
+  blockDemo,
   requireRole('superadmin', 'admin', 'operator'),
   asyncHandler(async (req, res) => {
     const db = getDb();
@@ -584,6 +599,7 @@ router.post(
     node.createdAt = new Date().toISOString();
     node.updatedAt = new Date().toISOString();
     db.nodes.push(node);
+    propagateNetworkStatus(db, [project.id]);
     pushActivity(db, {
       userId: req.user.id,
       userName: req.user.name,
@@ -600,6 +616,7 @@ router.post(
 router.put(
   '/nodes/:id',
   requireAuth,
+  blockDemo,
   requireEntityProjectAccess('node'),
   requireRole('superadmin', 'admin', 'operator'),
   asyncHandler(async (req, res) => {
@@ -611,6 +628,7 @@ router.put(
     const next = nodeFromBody(req.body, project, node);
     assertParent(db, next.parentId, project.id, node.id);
     Object.assign(node, next, { updatedAt: new Date().toISOString() });
+    propagateNetworkStatus(db, [project.id]);
     pushActivity(db, {
       userId: req.user.id,
       userName: req.user.name,
@@ -647,6 +665,7 @@ function removeNodes(db, nodes) {
 router.post(
   '/nodes/bulk-delete',
   requireAuth,
+  blockDemo,
   requireRole('superadmin', 'admin', 'operator'),
   asyncHandler(async (req, res) => {
     const db = getDb();
@@ -662,7 +681,9 @@ router.post(
         throw httpError(403, 'Anda tidak memiliki akses ke sebagian node yang dipilih.');
       }
     }
+    const affectedProjects = [...new Set(nodes.map((n) => n.projectId).filter(Boolean))];
     const connected = removeNodes(db, nodes);
+    propagateNetworkStatus(db, affectedProjects);
     const names = nodes.slice(0, 5).map((n) => n.name).join(', ');
     pushActivity(db, {
       userId: req.user.id,
@@ -680,6 +701,7 @@ router.post(
 router.delete(
   '/nodes/:id',
   requireAuth,
+  blockDemo,
   requireEntityProjectAccess('node'),
   requireRole('superadmin', 'admin', 'operator'),
   asyncHandler(async (req, res) => {
@@ -687,6 +709,7 @@ router.delete(
     const node = db.nodes.find((n) => n.id === req.params.id);
     if (!node) throw httpError(404, 'Node tidak ditemukan.');
     const connected = removeNodes(db, [node]);
+    propagateNetworkStatus(db, [node.projectId]);
     pushActivity(db, {
       userId: req.user.id,
       userName: req.user.name,
@@ -719,6 +742,7 @@ router.get(
 router.post(
   '/cables',
   requireAuth,
+  blockDemo,
   requireRole('superadmin', 'admin', 'operator'),
   asyncHandler(async (req, res) => {
     const db = getDb();
@@ -728,6 +752,7 @@ router.post(
     cable.createdAt = new Date().toISOString();
     cable.updatedAt = new Date().toISOString();
     db.cables.push(cable);
+    propagateNetworkStatus(db, [project.id]);
     pushActivity(db, {
       userId: req.user.id,
       userName: req.user.name,
@@ -744,6 +769,7 @@ router.post(
 router.put(
   '/cables/:id',
   requireAuth,
+  blockDemo,
   requireEntityProjectAccess('cable'),
   requireRole('superadmin', 'admin', 'operator'),
   asyncHandler(async (req, res) => {
@@ -753,6 +779,7 @@ router.put(
     const project = db.projects.find((p) => p.id === cable.projectId);
     const next = cableFromBody(db, req.body, project, cable);
     Object.assign(cable, next, { updatedAt: new Date().toISOString() });
+    propagateNetworkStatus(db, [cable.projectId]);
     pushActivity(db, {
       userId: req.user.id,
       userName: req.user.name,
@@ -769,6 +796,7 @@ router.put(
 router.delete(
   '/cables/:id',
   requireAuth,
+  blockDemo,
   requireEntityProjectAccess('cable'),
   requireRole('superadmin', 'admin', 'operator'),
   asyncHandler(async (req, res) => {
@@ -782,6 +810,7 @@ router.delete(
       activeFault.notes = 'Kabel dihapus.';
     }
     db.cables = db.cables.filter((c) => c.id !== cable.id);
+    propagateNetworkStatus(db, [cable.projectId]);
     pushActivity(db, {
       userId: req.user.id,
       userName: req.user.name,
@@ -801,11 +830,13 @@ router.delete(
 router.post(
   '/faults/locate',
   requireAuth,
+  blockDemo,
   requireRole('superadmin', 'admin', 'operator'),
   asyncHandler(async (req, res) => {
     const db = getDb();
     const cable = db.cables.find((c) => c.id === req.body.cableId);
     if (!cable) throw httpError(404, 'Kabel tidak ditemukan. Pilih kabel yang akan dianalisis.');
+    assertProjectAccess(req.user, db.projects.find((p) => p.id === cable.projectId));
     const active = db.faults.find((f) => f.cableId === cable.id && f.status === 'active');
     if (active) {
       throw httpError(409, `Kabel ini sudah memiliki gangguan aktif (${active.id}). Lakukan repair terlebih dahulu.`);
@@ -850,11 +881,13 @@ router.post(
 router.post(
   '/faults/device',
   requireAuth,
+  blockDemo,
   requireRole('superadmin', 'admin', 'operator'),
   asyncHandler(async (req, res) => {
     const db = getDb();
     const node = db.nodes.find((n) => n.id === req.body.nodeId);
     if (!node) throw httpError(404, 'Node perangkat tidak ditemukan.');
+    assertProjectAccess(req.user, db.projects.find((p) => p.id === node.projectId));
     const active = db.faults.find((f) => f.nodeId === node.id && f.status === 'active');
     if (active) throw httpError(409, 'Perangkat ini sudah memiliki gangguan aktif.');
     const result = createFault(db, {

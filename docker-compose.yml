@@ -1,0 +1,19 @@
+services:
+  lintasjb-nms:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: lintasjb-nms:latest
+    container_name: lintasjb-nms
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    environment:
+      - NODE_ENV=production
+      - PORT=8787
+      - DATA_DIR=/app/data
+      - WEBHOOK_STRICT=0
+    volumes:
+      - ./data:/app/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

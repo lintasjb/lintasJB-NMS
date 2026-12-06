@@ -341,12 +341,13 @@ router.post(
     });
     save();
     emitEvent('billing', { order: { id: order.id, invoiceNo: order.invoiceNo, status: order.status }, actorId: req.user.id });
-    if (activate) emitEvent('license', { license: licenseStatusFor(db, req.user) });
+    const targetLicense = activate ? licenseStatusFor(db, owner || req.user) : null;
+    if (activate) emitEvent('license', { license: targetLicense });
     res.json({
       order: serialize(db, order, req.user),
       key: generated.key,
       license: generated.license,
-      active: activate ? licenseStatusFor(db, req.user) : null,
+      active: targetLicense,
       message: activate
         ? 'Pembayaran diverifikasi dan lisensi langsung diaktifkan.'
         : 'Pembayaran diverifikasi. Kunci lisensi siap diaktivasi manual.',

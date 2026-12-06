@@ -157,6 +157,7 @@ export function openNodeModal({ node = null, latlng = null, type: presetType = '
           model: values.model || '',
           serial: values.serial || '',
           genieacsSerial: values.genieacsSerial || '',
+          ip: values.ip?.trim() || '',
           capacity: Number(values.capacity) || 0,
           usedPorts: Number(values.usedPorts) || 0,
           oltId: values.oltId || '',

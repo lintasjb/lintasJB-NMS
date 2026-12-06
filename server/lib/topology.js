@@ -43,27 +43,32 @@ function cableIntact(cable, activeFaultCableIds) {
 }
 
 /** Bangun adjacency tanpa arah untuk keterjangkauan. */
+function pairKey(a, b) {
+  return a < b ? `${a}|${b}` : `${b}|${a}`;
+}
+
 function buildAdjacency(nodes, cables, activeFaultCableIds) {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const edges = new Map(); // nodeId -> [{neighbor, cable, intact}]
   const ensure = (id) => { if (!edges.has(id)) edges.set(id, []); return edges.get(id); };
   for (const n of nodes) ensure(n.id);
-  // parentId links (parent → child), dianggap tersambung bila keduanya ada
-  for (const n of nodes) {
-    if (n.parentId && byId.has(n.parentId) && byId.has(n.id)) {
-      // parent link ikut dihitung sebagai tepi (kabel terpisah dianggap lewat kabel list;
-      // di sini cukup tandai sambungan tanpa kabel fisik).
-      ensure(n.id).push({ neighbor: n.parentId, cable: null, intact: true, parentLink: true });
-      ensure(n.parentId).push({ neighbor: n.id, cable: null, intact: true, parentLink: true });
-    }
-  }
+  const cablePairs = new Set();
   // cable links
   for (const c of cables) {
     if (!c.fromNodeId || !c.toNodeId) continue;
     if (!byId.has(c.fromNodeId) || !byId.has(c.toNodeId)) continue;
     const intact = cableIntact(c, activeFaultCableIds);
+    cablePairs.add(pairKey(c.fromNodeId, c.toNodeId));
     ensure(c.fromNodeId).push({ neighbor: c.toNodeId, cable: c, intact, parentLink: false });
     ensure(c.toNodeId).push({ neighbor: c.fromNodeId, cable: c, intact, parentLink: false });
+  }
+  // parentId links (parent → child): hanya dipakai bila belum ada kabel fisik
+  // antara kedua node agar kabel putus tidak ter-bypass oleh parentLink.
+  for (const n of nodes) {
+    if (n.parentId && byId.has(n.parentId) && byId.has(n.id) && !cablePairs.has(pairKey(n.id, n.parentId))) {
+      ensure(n.id).push({ neighbor: n.parentId, cable: null, intact: true, parentLink: true });
+      ensure(n.parentId).push({ neighbor: n.id, cable: null, intact: true, parentLink: true });
+    }
   }
   return { byId, edges };
 }
@@ -147,13 +152,15 @@ export function propagateProject(db, projectId, { at = null } = {}) {
     } else if (!hasAnyLink) {
       connectivity = 'unconnected';
     } else {
-      connectivity = 'isolated';
-      faultInherited = true;
       const c = findCause(node);
       if (c) {
+        connectivity = 'isolated';
+        faultInherited = true;
         upstreamFaultSourceId = c.id;
         upstreamFaultSourceType = c.type;
         upstreamFaultSourceName = c.name || null;
+      } else {
+        connectivity = 'unconnected';
       }
     }
 

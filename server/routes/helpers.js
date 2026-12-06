@@ -1,5 +1,6 @@
 import { getDb } from '../lib/store.js';
 import { hasSecret } from '../lib/secret.js';
+import { EMPTY_GENIEACS_CONFIG } from '../lib/genieacs-config.js';
 
 export function asyncHandler(fn) {
   return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -116,13 +117,22 @@ export function cleanText(value, max = 200) {
   return String(value ?? '').trim().slice(0, max);
 }
 
-export function sanitizeSettings(settings, user) {
+export function sanitizeSettings(settings, user, projectId = null) {
   const copy = structuredClone(settings);
-  const g = copy.integrations?.genieacs;
-  if (g) {
-    g.hasPassword = hasSecret(g.passwordEnc);
-    delete g.passwordEnc;
-    delete g.password;
+  const byProject = copy.integrations?.genieacsByProject || {};
+  const rawGenie = projectId && byProject[projectId]
+    ? { ...EMPTY_GENIEACS_CONFIG, ...byProject[projectId] }
+    : { ...EMPTY_GENIEACS_CONFIG };
+  if (copy.integrations) {
+    delete copy.integrations.genieacsByProject;
+    copy.integrations.genieacs = {
+      enabled: Boolean(rawGenie.enabled),
+      url: rawGenie.url || '',
+      username: rawGenie.username || '',
+      pollSeconds: Number(rawGenie.pollSeconds) || 180,
+      offlineAfterSec: Number(rawGenie.offlineAfterSec) || 600,
+      hasPassword: hasSecret(rawGenie.passwordEnc),
+    };
   }
   if (user?.role !== 'superadmin' && user?.role !== 'admin') {
     if (copy.integrations) delete copy.integrations.webhookToken;

@@ -59,7 +59,10 @@ function eventVisibleTo(user, event) {
     if (payload.deleted || !payload.project) return true;
     return canAccessProject(user, payload.project);
   }
-  if (event.type === 'settings') return true;
+  if (event.type === 'settings') {
+    if (payload.projectId) return canAccessProject(user, db.projects.find((p) => p.id === payload.projectId));
+    return true;
+  }
   if (event.type === 'license' || event.type === 'billing') return true;
   const projectId =
     payload.projectId ||

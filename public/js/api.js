@@ -230,9 +230,9 @@ export function closeEvents() {
 export const integration = {
   overview: (projectId) => get(`/integrations/overview${qs({ projectId })}`),
   genieacsTest: (payload) => post('/integrations/genieacs/test', payload),
-  genieacsDevices: () => get('/integrations/genieacs/devices'),
-  genieacsRefresh: (id) => post(`/integrations/genieacs/refresh/${encodeURIComponent(id)}`, {}),
-  genieacsReboot: (id) => post(`/integrations/genieacs/reboot/${encodeURIComponent(id)}`, {}),
+  genieacsDevices: (projectId) => get(`/integrations/genieacs/devices${qs({ projectId })}`),
+  genieacsRefresh: (id, projectId) => post(`/integrations/genieacs/refresh/${encodeURIComponent(id)}`, { projectId }),
+  genieacsReboot: (id, projectId) => post(`/integrations/genieacs/reboot/${encodeURIComponent(id)}`, { projectId }),
   genieacsSync: (projectId, createMissing) => post('/integrations/genieacs/sync', { projectId, createMissing }),
   olts: (projectId) => get(`/olts${qs({ projectId })}`),
   createOlt: (payload) => post('/olts', payload),

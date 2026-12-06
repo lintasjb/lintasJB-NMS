@@ -667,12 +667,13 @@ export function buildSeed() {
       integrations: {
         genieacs: {
           enabled: false,
-          url: 'http://127.0.0.1:7557',
+          url: '',
           username: '',
           passwordEnc: '',
           pollSeconds: 180,
           offlineAfterSec: 600,
         },
+        genieacsByProject: {},
         webhookToken: randomToken(12),
       },
       customBasemaps: [
@@ -689,6 +690,7 @@ export function buildSeed() {
     },
     cache: {
       genieacs: { devices: [], faults: [], lastRunAt: null, error: null },
+      genieacsByProject: {},
       olts: {},
       routers: {},
       lastMonitorAt: null,

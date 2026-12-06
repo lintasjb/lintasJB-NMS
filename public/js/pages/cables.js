@@ -3,7 +3,7 @@ import * as api from '../api.js';
 import { state, nodeById, faultForCable } from '../state.js';
 import {
   esc, icon, fmt, toast, errorToast, empty, statusPill, cableMeta, CABLE_TYPES, CABLE_STATUS,
-  debounce, confirmDialog,
+  debounce, confirmDialog, cableAnimClasses,
 } from '../ui.js';
 import { openCableModal, openCableDrawer, requestRefresh } from '../forms.js';
 import { setFocus, navigate } from '../router.js';
@@ -71,7 +71,7 @@ export async function render(view) {
     const fault = faultForCable(cable.id);
     const anim = cable.animation?.type || 'flow';
     const dur = Math.max(0.35, 1.25 / (Number(cable.animation?.speed) || 1)).toFixed(2);
-    const classes = ['cable-line', anim === 'none' || anim === 'static' ? '' : `cable-anim-${anim}`, anim === 'glow' ? 'cable-anim-glow' : '', cable.animation?.reverse ? 'reverse' : '', fault ? 'cable-fault' : ''].filter(Boolean).join(' ');
+    const classes = cableAnimClasses(anim, { reverse: Boolean(cable.animation?.reverse), fault: Boolean(fault) });
     const used = Number(cable.usedFibers) || 0;
     const total = Number(cable.fiberCount) || 0;
     const util = total ? Math.round((used / total) * 100) : 0;

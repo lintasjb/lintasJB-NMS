@@ -4,8 +4,8 @@
 import express from 'express';
 import { getDb, save } from '../lib/store.js';
 import { requireAuth, requireRole } from '../lib/auth.js';
-import { unseal } from '../lib/secret.js';
 import { pushActivity } from '../lib/faults.js';
+import { genieConfigForProject, projectGenieCache } from '../lib/genieacs-config.js';
 import * as genieacs from '../adapters/genieacs.js';
 import { asyncHandler, blockDemo, cleanText, httpError, requireEntityProjectAccess } from './helpers.js';
 
@@ -19,17 +19,6 @@ function unwrap(v) {
   return v && typeof v === 'object' && '_value' in v ? v._value : v;
 }
 
-function genieConfig(settings) {
-  const g = settings.integrations?.genieacs || {};
-  return {
-    ...g,
-    url: g.url,
-    username: g.username || '',
-    password: unseal(g.passwordEnc),
-    offlineAfterSec: Number(g.offlineAfterSec || settings.monitor?.offlineAfterSec || 600),
-  };
-}
-
 function getNode(db, id) {
   const node = (db.nodes || []).find((n) => n.id === id);
   if (!node) throw httpError(404, 'Node tidak ditemukan.');
@@ -38,7 +27,7 @@ function getNode(db, id) {
 
 async function findDeviceId(cfg, db, node) {
   const serial = normKey(node.genieacsSerial || node.serial);
-  const cached = (db.cache?.genieacs?.devices || []).find((d) => normKey(d.serial) === serial);
+  const cached = (projectGenieCache(db, node.projectId).devices || []).find((d) => normKey(d.serial) === serial);
   if (cached?.id) return cached.id;
   const devices = await genieacs.listDevices(cfg, { limit: 500 });
   const d = devices.find((x) => normKey(x.serial) === serial);
@@ -87,7 +76,7 @@ router.get(
     if (!node.genieacsSerial) {
       return res.json({ ok: true, linked: false, wlans: [], message: 'Node ini belum tertaut GenieACS.' });
     }
-    const cfg = genieConfig(db.settings);
+    const cfg = genieConfigForProject(db, node.projectId);
     const deviceId = await findDeviceId(cfg, db, node);
     if (!deviceId) throw httpError(502, 'Device GenieACS tidak ditemukan untuk serial ' + node.genieacsSerial + '.');
     const raw = await genieacs.getDeviceRaw(cfg, deviceId);
@@ -123,7 +112,7 @@ router.post(
       throw httpError(400, 'Isi nama WiFi baru dan/atau password baru.');
     }
 
-    const cfg = genieConfig(db.settings);
+    const cfg = genieConfigForProject(db, node.projectId);
     const deviceId = await findDeviceId(cfg, db, node);
     if (!deviceId) throw httpError(502, 'Device GenieACS tidak ditemukan untuk serial ' + node.genieacsSerial + '.');
     const raw = await genieacs.getDeviceRaw(cfg, deviceId);

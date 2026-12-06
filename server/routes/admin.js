@@ -14,6 +14,7 @@ import { emitEvent } from '../lib/events.js';
 import { DATA_DIR } from '../lib/secret.js';
 import { monitorStatus } from '../monitors.js';
 import { normalizePricing, pricingOf } from '../lib/pricing.js';
+import { projectGenieCache, projectGenieSettings } from '../lib/genieacs-config.js';
 import { asyncHandler, cleanText, httpError, visibleProjects } from './helpers.js';
 
 const router = express.Router();
@@ -50,9 +51,19 @@ router.get(
     const db = getDb();
     const uploads = dirStats(path.join(DATA_DIR, 'uploads'));
     const memory = process.memoryUsage();
-    const genieacs = db.settings.integrations?.genieacs || {};
-    const cache = db.cache?.genieacs || {};
-    const allowedIds = new Set(visibleProjects(db, req.user).map((p) => p.id));
+    const projects = visibleProjects(db, req.user);
+    const allowedIds = new Set(projects.map((p) => p.id));
+    const requestedPid = req.query.projectId ? String(req.query.projectId) : '';
+    const activeProject =
+      (requestedPid && allowedIds.has(requestedPid) ? projects.find((p) => p.id === requestedPid) : null) ||
+      projects.find((p) => {
+        const cfg = projectGenieSettings(db, p.id);
+        return Boolean(cfg.enabled || cfg.url);
+      }) ||
+      projects[0] ||
+      null;
+    const genieacs = activeProject ? projectGenieSettings(db, activeProject.id) : {};
+    const cache = activeProject ? projectGenieCache(db, activeProject.id) : {};
     const isSuper = req.user.role === 'superadmin';
     const visibleActivity = (db.activity || []).filter((a) => {
       if (isSuper) return true;
@@ -76,7 +87,7 @@ router.get(
         projects: allowedIds.size,
         nodes: db.nodes.filter((n) => allowedIds.has(n.projectId)).length,
         cables: db.cables.filter((c) => allowedIds.has(c.projectId)).length,
-        faults: (db.faults || []).filter((f) => !f.resolved && allowedIds.has(f.projectId)).length,
+        faults: (db.faults || []).filter((f) => f.status === 'active' && allowedIds.has(f.projectId)).length,
         alarms: (db.alarms || []).filter((a) => !a.acknowledged && allowedIds.has(a.projectId)).length,
         orders: (db.orders || []).length,
       },
@@ -106,8 +117,12 @@ router.get(
           host: o.host || '-',
           port: o.port || null,
           simulated: Boolean(o.simulated),
-          status: o.status || o.lastStatus || null,
-          lastSyncAt: o.lastSyncAt || null,
+          status: o.enabled === false
+            ? 'disabled'
+            : o.lastResult
+              ? (o.lastResult.ok ? 'online' : 'error')
+              : (o.status || o.lastStatus || null),
+          lastSyncAt: o.lastPollAt || o.lastSyncAt || null,
         })),
         routers: (db.routers || [])
           .filter((r) => allowedIds.has(r.projectId))
@@ -116,8 +131,12 @@ router.get(
           name: r.name || r.host || r.id,
           host: r.host || '-',
           enabled: r.enabled !== false,
-          status: r.status || r.lastStatus || null,
-          lastSyncAt: r.lastSyncAt || null,
+          status: r.enabled === false
+            ? 'disabled'
+            : r.lastResult
+              ? (r.lastResult.ok ? 'online' : 'error')
+              : (r.status || r.lastStatus || null),
+          lastSyncAt: r.lastPollAt || r.lastSyncAt || null,
         })),
       },
       recent: visibleActivity.slice(0, 8),

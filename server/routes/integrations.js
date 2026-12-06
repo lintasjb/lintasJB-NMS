@@ -12,8 +12,16 @@ import { sshExec } from '../adapters/olt-ssh.js';
 import * as mikrotik from '../adapters/mikrotik.js';
 import { routerConfig } from '../lib/router-config.js';
 import { oltConfig } from '../lib/olt-config.js';
+import { propagateNetworkStatus } from '../lib/topology.js';
+import {
+  genieConfigForProject,
+  projectGenieCache,
+  projectGenieSettings,
+  setProjectGenieCache,
+} from '../lib/genieacs-config.js';
 import {
   asyncHandler,
+  assertProjectAccess,
   blockDemo,
   clampNumber,
   cleanText,
@@ -55,17 +63,6 @@ function publicRouter(r) {
   return { ...rest, hasPassword: hasSecret(passwordEnc) };
 }
 
-function genieConfig(settings, body = {}) {
-  const g = settings.integrations.genieacs;
-  return {
-    ...g,
-    ...(body.url ? { url: cleanText(body.url, 300) } : {}),
-    ...(body.username !== undefined ? { username: cleanText(body.username, 100) } : {}),
-    password: body.password || unseal(g.passwordEnc),
-    offlineAfterSec: Number(g.offlineAfterSec || settings.monitor.offlineAfterSec || 600),
-  };
-}
-
 function positionNear(base, radiusDeg = 0.012) {
   const angle = Math.random() * Math.PI * 2;
   const r = Math.random() * radiusDeg;
@@ -91,18 +88,19 @@ router.get(
     const routers = demo
       ? []
       : db.routers.filter((r) => allowedIds.has(r.projectId)).filter((r) => !projectId || r.projectId === projectId);
-    const g = db.settings.integrations.genieacs;
+    const g = projectId ? projectGenieSettings(db, projectId) : {};
+    const gCache = projectId && !demo ? projectGenieCache(db, projectId) : { devices: [], faults: [] };
     res.json({
-      genieacs: demo
+      genieacs: demo || !projectId
         ? { enabled: false, url: '', username: '', hasPassword: false, pollSeconds: 0, cache: { devices: [], faults: [] } }
         : {
-            enabled: g.enabled,
-            url: g.url,
-            username: g.username,
+            enabled: Boolean(g.enabled),
+            url: g.url || '',
+            username: g.username || '',
             hasPassword: hasSecret(g.passwordEnc),
             pollSeconds: g.pollSeconds,
             offlineAfterSec: g.offlineAfterSec,
-            cache: db.cache.genieacs,
+            cache: gCache,
           },
       olts: olts.map(publicOlt),
       routers: routers.map(publicRouter),
@@ -131,7 +129,8 @@ router.post(
   blockDemo,
   asyncHandler(async (req, res) => {
     const db = getDb();
-    const cfg = genieConfig(db.settings, req.body || {});
+    const project = resolveProject(req, { required: false });
+    const cfg = genieConfigForProject(db, project?.id || null, req.body || {});
     if (!cfg.url) throw httpError(400, 'URL GenieACS belum diisi.');
     try {
       const result = await genieacs.testConnection(cfg);
@@ -150,14 +149,15 @@ router.get(
       return res.json({ devices: [], faults: [], online: 0, offline: 0, total: 0 });
     }
     const db = getDb();
-    const cfg = genieConfig(db.settings);
-    if (!cfg.url) throw httpError(400, 'URL GenieACS belum dikonfigurasi di Pengaturan.');
+    const project = resolveProject(req, { required: true });
+    const cfg = genieConfigForProject(db, project.id);
+    if (!cfg.url) throw httpError(400, 'URL GenieACS belum dikonfigurasi pada project ini.');
     try {
       const [devices, faults] = await Promise.all([
         genieacs.listDevices(cfg, { limit: 500 }),
         genieacs.listFaults(cfg, { limit: 100 }).catch(() => []),
       ]);
-      db.cache.genieacs = {
+      const entry = {
         devices,
         faults,
         lastRunAt: new Date().toISOString(),
@@ -165,16 +165,21 @@ router.get(
         online: devices.filter((d) => d.online).length,
         offline: devices.filter((d) => !d.online).length,
       };
+      setProjectGenieCache(db, project.id, entry);
       save();
       res.json({
         devices,
         faults,
-        online: db.cache.genieacs.online,
-        offline: db.cache.genieacs.offline,
+        online: entry.online,
+        offline: entry.offline,
         total: devices.length,
       });
     } catch (err) {
-      db.cache.genieacs = { ...(db.cache.genieacs || {}), error: err.message, lastRunAt: new Date().toISOString() };
+      setProjectGenieCache(db, project.id, {
+        ...projectGenieCache(db, project.id),
+        error: err.message,
+        lastRunAt: new Date().toISOString(),
+      });
       save();
       res.status(502).json({ error: err.message, devices: [], faults: [] });
     }
@@ -184,15 +189,19 @@ router.get(
 router.post(
   '/integrations/genieacs/refresh/:id',
   requireAuth,
+  blockDemo,
   requireRole('superadmin', 'admin', 'operator'),
   asyncHandler(async (req, res) => {
     const db = getDb();
-    const cfg = genieConfig(db.settings);
+    const project = resolveProject(req, { required: true });
+    const cfg = genieConfigForProject(db, project.id);
+    if (!cfg.url) throw httpError(400, 'URL GenieACS belum dikonfigurasi pada project ini.');
     const deviceId = await resolveGenieDeviceId(cfg, req.params.id);
     await genieacs.refreshDevice(cfg, deviceId, req.body.objectName || '');
     pushActivity(db, {
       userId: req.user.id,
       userName: req.user.name,
+      projectId: project.id,
       action: 'genieacs.refresh',
       detail: `Mengirim refreshObject ke device ${deviceId}.`,
     });
@@ -204,15 +213,19 @@ router.post(
 router.post(
   '/integrations/genieacs/reboot/:id',
   requireAuth,
+  blockDemo,
   requireRole('superadmin', 'admin'),
   asyncHandler(async (req, res) => {
     const db = getDb();
-    const cfg = genieConfig(db.settings);
+    const project = resolveProject(req, { required: true });
+    const cfg = genieConfigForProject(db, project.id);
+    if (!cfg.url) throw httpError(400, 'URL GenieACS belum dikonfigurasi pada project ini.');
     const deviceId = await resolveGenieDeviceId(cfg, req.params.id);
     await genieacs.rebootDevice(cfg, deviceId);
     pushActivity(db, {
       userId: req.user.id,
       userName: req.user.name,
+      projectId: project.id,
       action: 'genieacs.reboot',
       detail: `Mengirim task reboot ke device ${deviceId}.`,
     });
@@ -224,18 +237,20 @@ router.post(
 router.post(
   '/integrations/genieacs/sync',
   requireAuth,
+  blockDemo,
   requireRole('superadmin', 'admin', 'operator'),
   asyncHandler(async (req, res) => {
     const db = getDb();
     const project = resolveProject(req, { required: true });
-    const cfg = genieConfig(db.settings);
+    const cfg = genieConfigForProject(db, project.id);
+    if (!cfg.url) throw httpError(400, 'URL GenieACS belum dikonfigurasi pada project ini.');
     const devices = await genieacs.listDevices(cfg, { limit: 500 });
     let linked = 0;
     let updated = 0;
     let created = 0;
     let skipped = 0;
     const license = licenseStatusFor(db, req.user);
-    const capacity = Math.max(0, (license.maxNodes || 0) - db.nodes.length);
+    const capacity = license.valid ? Math.max(0, (license.maxNodes || 0) - (license.nodeCount || 0)) : 0;
     const oltNode = db.nodes.find((n) => n.projectId === project.id && n.type === 'olt');
     const anchor = oltNode ? [oltNode.lat, oltNode.lng] : project.center;
     const nearest = nearestNode(
@@ -315,6 +330,7 @@ router.post(
       db.nodes.push(newNode);
       created += 1;
     }
+    propagateNetworkStatus(db, [project.id]);
     pushActivity(db, {
       userId: req.user.id,
       userName: req.user.name,
@@ -340,11 +356,13 @@ router.post(
 router.post(
   '/integrations/genieacs/link',
   requireAuth,
+  blockDemo,
   requireRole('superadmin', 'admin', 'operator'),
   asyncHandler(async (req, res) => {
     const db = getDb();
     const node = db.nodes.find((n) => n.id === req.body.nodeId);
     if (!node) throw httpError(404, 'Node tidak ditemukan.');
+    assertProjectAccess(req.user, db.projects.find((p) => p.id === node.projectId));
     if (!req.body.serial) throw httpError(400, 'Serial GenieACS wajib diisi.');
     node.genieacsSerial = cleanText(req.body.serial, 80);
     node.updatedAt = new Date().toISOString();
@@ -392,30 +410,38 @@ router.post(
       device.serial || device._serialNumber || body.serial || body.deviceId,
       80
     );
+    const requestedPid = cleanText(req.query.projectId || body.projectId || '', 80) || null;
     const online = /online|inform|connection/.test(event) && !/offline|disconnect|lost/.test(event);
+    let matchedNode = null;
     if (serial) {
-      const node = db.nodes.find(
-        (n) => n.genieacsSerial && String(n.genieacsSerial).toUpperCase() === serial.toUpperCase()
+      matchedNode = db.nodes.find(
+        (n) =>
+          (!requestedPid || n.projectId === requestedPid) &&
+          n.genieacsSerial &&
+          String(n.genieacsSerial).toUpperCase() === serial.toUpperCase()
       );
-      if (node) {
-        node.status = online ? 'online' : 'offline';
-        node.updatedAt = new Date().toISOString();
+      if (matchedNode) {
+        matchedNode.status = online ? 'online' : 'offline';
+        matchedNode.updatedAt = new Date().toISOString();
       }
     }
+    const alarmProjectId = matchedNode?.projectId || requestedPid || null;
+    const dedupeKey = `genieacs:offline:${alarmProjectId || 'global'}:${serial}`;
     let alarm = null;
     if (!online && serial) {
       const resAlarm = createAlarm(db, {
-        projectId: db.projects[0]?.id,
+        projectId: alarmProjectId,
         severity: 'major',
         category: 'device',
         source: 'genieacs',
-        dedupeKey: `genieacs:offline:${serial}`,
+        dedupeKey,
         title: `Webhook GenieACS: ${event}`,
         message: cleanText(body.message, 400) || `Perangkat ${serial} melaporkan event ${event}.`,
       });
       alarm = resAlarm.alarm;
       if (resAlarm.created) emitEvent('alarm', { alarm });
     } else if (serial) {
+      resolveAlarmByKey(db, dedupeKey);
       resolveAlarmByKey(db, `genieacs:offline:${serial}`);
     }
     save();
@@ -715,10 +741,10 @@ router.post(
     );
     let created = 0;
     let linked = 0;
-    const genieDevices = db.cache?.genieacs?.devices || [];
-    const genieEnabled = Boolean(db.settings.integrations?.genieacs?.enabled);
+    const genieDevices = projectGenieCache(db, olt.projectId).devices || [];
+    const genieEnabled = Boolean(projectGenieSettings(db, olt.projectId).enabled);
     const license = licenseStatusFor(db, req.user);
-    const capacity = Math.max(0, (license.maxNodes || 0) - db.nodes.length);
+    const capacity = license.valid ? Math.max(0, (license.maxNodes || 0) - (license.nodeCount || 0)) : 0;
     for (const onu of result.onus) {
       const existing = db.nodes.find(
         (n) =>
@@ -787,6 +813,7 @@ router.post(
     };
     olt.lastResult = { ok: true, message: result.message, ...result.summary };
     olt.lastPollAt = new Date().toISOString();
+    propagateNetworkStatus(db, [olt.projectId]);
     pushActivity(db, {
       userId: req.user.id,
       userName: req.user.name,

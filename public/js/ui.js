@@ -328,6 +328,7 @@ export function errorToast(err) {
 
 /* ------------------------------------------------------------------ modals */
 const openStack = [];
+const openDrawers = [];
 
 function lockScroll(lock) {
   document.body.style.overflow = lock ? 'hidden' : '';
@@ -365,9 +366,11 @@ export function modal({
   root.appendChild(back);
 
   let closed = false;
+  let onKey = null;
   const close = () => {
     if (closed) return;
     closed = true;
+    if (onKey) document.removeEventListener('keydown', onKey);
     back.remove();
     const idx = openStack.indexOf(close);
     if (idx >= 0) openStack.splice(idx, 1);
@@ -377,7 +380,7 @@ export function modal({
   openStack.push(close);
   lockScroll(true);
 
-  const onKey = (event) => {
+  onKey = (event) => {
     if (event.key === 'Escape' && closable && openStack[openStack.length - 1] === close) close();
   };
   document.addEventListener('keydown', onKey);
@@ -435,17 +438,24 @@ export function drawer({ title = '', subtitle = '', body = '', footer = '', onMo
   root.appendChild(back);
 
   let closed = false;
+  let onKey = null;
   const close = () => {
     if (closed) return;
     closed = true;
+    if (onKey) document.removeEventListener('keydown', onKey);
+    const idx = openDrawers.indexOf(close);
+    if (idx >= 0) openDrawers.splice(idx, 1);
     back.remove();
     onClose?.();
   };
+  openDrawers.push(close);
   back.addEventListener('click', (event) => {
     if (event.target === back) close();
     if (event.target.closest('[data-drawer-close]')) close();
   });
-  const onKey = (event) => { if (event.key === 'Escape') close(); };
+  onKey = (event) => {
+    if (event.key === 'Escape' && openDrawers[openDrawers.length - 1] === close) close();
+  };
   document.addEventListener('keydown', onKey);
   const api = { close, root: back, body: back.querySelector('.drawer-body'), foot: back.querySelector('.drawer-foot') };
   onMount?.(api, back);
@@ -454,6 +464,7 @@ export function drawer({ title = '', subtitle = '', body = '', footer = '', onMo
 
 export function closeAllOverlays() {
   openStack.slice().forEach((fn) => fn());
+  openDrawers.slice().forEach((fn) => fn());
   const drawerRoot = document.getElementById('drawer-root');
   if (drawerRoot) drawerRoot.innerHTML = '';
 }

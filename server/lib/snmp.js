@@ -239,7 +239,7 @@ export async function snmpWalk(host, community, baseOid, opts = {}) {
     if (res.errorStatus) throw new Error(`SNMP walk error-status ${res.errorStatus}`);
     const vb = res.vars[0];
     if (!vb || vb.value?.error === 'endOfMibView') break;
-    if (!vb.oid.startsWith(baseOid)) break;
+    if (vb.oid !== baseOid && !vb.oid.startsWith(`${baseOid}.`)) break;
     if (vb.oid === current) break;
     rows.push({ oid: vb.oid, value: vb.value });
     current = vb.oid;
