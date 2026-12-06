@@ -746,18 +746,24 @@ router.post(
     const license = licenseStatusFor(db, req.user);
     const capacity = license.valid ? Math.max(0, (license.maxNodes || 0) - (license.nodeCount || 0)) : 0;
     for (const onu of result.onus) {
-      const existing = db.nodes.find(
-        (n) =>
-          n.type === 'ont' &&
-          n.projectId === olt.projectId &&
-          [n.serial, n.genieacsSerial]
-            .filter(Boolean)
-            .some(
-              (serial) =>
-                String(serial).replace(/[^a-z0-9]/gi, '').toUpperCase() ===
-                String(onu.serial || '').replace(/[^a-z0-9]/gi, '').toUpperCase()
-            )
-      );
+      const onuCode = `ONU-${onu.onuId}`;
+      const existing =
+        db.nodes.find(
+          (n) => n.type === 'ont' && n.projectId === olt.projectId && n.oltId === olt.id && n.code === onuCode
+        ) ||
+        db.nodes.find(
+          (n) =>
+            n.type === 'ont' &&
+            n.projectId === olt.projectId &&
+            !(n.oltId === olt.id && n.code && /^ONU-\d+$/.test(n.code) && n.code !== onuCode) &&
+            [n.serial, n.genieacsSerial]
+              .filter(Boolean)
+              .some(
+                (serial) =>
+                  String(serial).replace(/[^a-z0-9]/gi, '').toUpperCase() ===
+                  String(onu.serial || '').replace(/[^a-z0-9]/gi, '').toUpperCase()
+              )
+        );
       if (existing) {
         // Untuk ONT yang sudah tertaut GenieACS, status/IP/uptime adalah milik ACS.
         // Sync OLT hanya melengkapi data optik dan relasi OLT.

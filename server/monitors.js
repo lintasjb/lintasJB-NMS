@@ -88,7 +88,7 @@ function resolveRecoveredFaults(db, settings) {
     if (fault.status !== 'active' || !fault.dedupeKey?.startsWith('auto:')) continue;
     const parentId = fault.dedupeKey.slice(5);
     const offline = db.nodes.filter(
-      (n) => n.parentId === parentId && n.type === 'ont' && n.status === 'offline'
+      (n) => n.projectId === fault.projectId && n.parentId === parentId && n.type === 'ont' && n.status === 'offline'
     );
     if (offline.length < 2) {
       fault.autoResolvedAt = now;
@@ -237,14 +237,20 @@ async function pollGenieacs(db, settings, result, created) {
 }
 
 function findOntNode(db, olt, onu) {
+  const code = `ONU-${onu.onuId}`;
+  const exact = db.nodes.find(
+    (n) => n.type === 'ont' && n.projectId === olt.projectId && n.oltId === olt.id && n.code === code
+  );
+  if (exact) return exact;
   const serial = String(onu.serial || '').replace(/[^a-z0-9]/gi, '').toUpperCase();
+  if (!serial) return null;
   return db.nodes.find((n) => {
-    if (n.type !== 'ont') return false;
+    if (n.type !== 'ont' || n.projectId !== olt.projectId) return false;
     if (n.oltId && n.oltId !== olt.id) return false;
+    if (n.oltId === olt.id && n.code && /^ONU-\d+$/.test(n.code) && n.code !== code) return false;
     const values = [n.serial, n.genieacsSerial, n.code]
       .filter(Boolean)
       .map((v) => String(v).replace(/[^a-z0-9]/gi, '').toUpperCase());
-    if (!serial) return false;
     if (values.includes(serial)) return true;
     return values.some((v) => v && (v.endsWith(serial) || serial.endsWith(v)));
   });
