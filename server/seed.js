@@ -629,6 +629,8 @@ export function buildSeed() {
       },
     ],
     license: { ...trial.license, key: trial.key },
+    vpnClients: [],
+    vpsRoutes: [],
     settings: {
       branding: {
         companyName: 'lintasJB',

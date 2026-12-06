@@ -341,6 +341,78 @@ export async function pingViaApi(router, host, count = 4) {
   );
 }
 
+function buildApiAttrs(fields) {
+  const words = [];
+  for (const [k, v] of Object.entries(fields)) {
+    if (v === undefined || v === null || v === '') continue;
+    words.push(`=${k}=${v}`);
+  }
+  return words;
+}
+
+export async function getVpnViaApi(router) {
+  return withConnection(router, async (api) => {
+    const secrets = await safeCommand(api, ['/ppp/secret/print']);
+    const active = await safeCommand(api, ['/ppp/active/print']);
+    const profiles = await safeCommand(api, ['/ppp/profile/print']);
+    return { secrets, active, profiles };
+  });
+}
+
+export async function addPppSecretViaApi(router, payload) {
+  const attrs = buildApiAttrs({
+    name: payload.name,
+    password: payload.password,
+    service: payload.service || 'any',
+    profile: payload.profile || 'default',
+    'local-address': payload.localAddress || '',
+    'remote-address': payload.remoteAddress || '',
+    comment: payload.comment || '',
+    disabled: payload.disabled ? 'yes' : 'no',
+  });
+  return withConnection(router, async (api) => api.command(['/ppp/secret/add', ...attrs]));
+}
+
+export async function togglePppSecretViaApi(router, id, disabled) {
+  return withConnection(router, async (api) =>
+    api.command(['/ppp/secret/set', `=.id=${id}`, `=disabled=${disabled ? 'yes' : 'no'}`])
+  );
+}
+
+export async function removePppSecretViaApi(router, id) {
+  return withConnection(router, async (api) => api.command(['/ppp/secret/remove', `=.id=${id}`]));
+}
+
+export async function kickPppActiveViaApi(router, id) {
+  return withConnection(router, async (api) => api.command(['/ppp/active/remove', `=.id=${id}`]));
+}
+
+export async function getRoutesViaApi(router) {
+  return withConnection(router, async (api) => api.command(['/ip/route/print']));
+}
+
+export async function addRouteViaApi(router, payload) {
+  const attrs = buildApiAttrs({
+    'dst-address': payload.dstAddress,
+    gateway: payload.gateway,
+    distance: payload.distance !== undefined && payload.distance !== '' ? String(payload.distance) : '1',
+    'routing-table': payload.routingTable || '',
+    comment: payload.comment || '',
+    disabled: payload.disabled ? 'yes' : 'no',
+  });
+  return withConnection(router, async (api) => api.command(['/ip/route/add', ...attrs]));
+}
+
+export async function toggleRouteViaApi(router, id, disabled) {
+  return withConnection(router, async (api) =>
+    api.command(['/ip/route/set', `=.id=${id}`, `=disabled=${disabled ? 'yes' : 'no'}`])
+  );
+}
+
+export async function removeRouteViaApi(router, id) {
+  return withConnection(router, async (api) => api.command(['/ip/route/remove', `=.id=${id}`]));
+}
+
 /** Probe cepat: apakah host:port berbicara protokol API RouterOS? */
 export function probeApi({ host, port, useTls, timeout = 2500 }) {
   return new Promise((resolve) => {

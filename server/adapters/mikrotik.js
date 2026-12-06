@@ -1,5 +1,18 @@
 import { HttpClient } from '../lib/http.js';
-import { getApiOverview, pingViaApi, probeApi } from './routeros-api.js';
+import {
+  addPppSecretViaApi,
+  addRouteViaApi,
+  getApiOverview,
+  getRoutesViaApi,
+  getVpnViaApi,
+  kickPppActiveViaApi,
+  pingViaApi,
+  probeApi,
+  removePppSecretViaApi,
+  removeRouteViaApi,
+  togglePppSecretViaApi,
+  toggleRouteViaApi,
+} from './routeros-api.js';
 
 // MikroTik RouterOS adapter.
 // Mendukung dua jalur koneksi nyata:
@@ -245,4 +258,207 @@ export async function getOverview(router) {
   }
 }
 
-export default { testConnection, getOverview, resolveTransport, pingViaRouter };
+async function restReq(router, method, path, json) {
+  try {
+    const res = await client(router).request(path, { method, ...(json !== undefined ? { json } : {}) });
+    if (!res.ok) {
+      const err = new Error(`RouterOS HTTP ${res.status}: ${String(res.text || '').slice(0, 220)}`);
+      err.status = res.status;
+      throw err;
+    }
+    return res.data;
+  } catch (err) {
+    throw friendly(err, 'rest');
+  }
+}
+
+function asBool(v) {
+  return v === true || v === 'true' || v === 'yes';
+}
+
+function normalizeSecret(s) {
+  return {
+    id: s['.id'] || s.id || '',
+    name: s.name || '',
+    service: s.service || 'any',
+    profile: s.profile || 'default',
+    localAddress: s['local-address'] || '',
+    remoteAddress: s['remote-address'] || '',
+    callerId: s['caller-id'] || '',
+    comment: s.comment || '',
+    disabled: asBool(s.disabled),
+    lastLoggedOut: s['last-logged-out'] || '',
+  };
+}
+
+function normalizeActive(a) {
+  return {
+    id: a['.id'] || a.id || '',
+    name: a.name || '',
+    service: a.service || '',
+    callerId: a['caller-id'] || '',
+    address: a.address || '',
+    uptime: a.uptime || '',
+    encoding: a.encoding || '',
+    comment: a.comment || '',
+  };
+}
+
+function normalizeRoute(r) {
+  const dynamic = asBool(r.dynamic);
+  const connect = asBool(r.connect);
+  const stat = asBool(r.static) || (!dynamic && !connect);
+  return {
+    id: r['.id'] || r.id || '',
+    dstAddress: r['dst-address'] || '',
+    gateway: r.gateway || r['immediate-gw'] || '',
+    distance: r.distance !== undefined ? Number(r.distance) : 1,
+    routingTable: r['routing-table'] || r['vrf-interface'] || 'main',
+    scope: r.scope !== undefined ? Number(r.scope) : null,
+    active: asBool(r.active),
+    static: stat,
+    dynamic,
+    connect,
+    disabled: asBool(r.disabled),
+    comment: r.comment || '',
+  };
+}
+
+function routerCfg(router) {
+  return {
+    ...router,
+    host: cleanHost(router.host),
+    port: Number(router.port) || (router.tls === false ? 80 : 443),
+  };
+}
+
+export async function getVpnOverview(router) {
+  const cfg = routerCfg(router);
+  const resolved = await resolveTransport(cfg);
+  const raw = resolved.transport === 'api'
+    ? await getVpnViaApi({ ...cfg, useTls: resolved.useTls })
+    : {
+        secrets: await restReq(cfg, 'GET', '/rest/ppp/secret').catch(() => []),
+        active: await restReq(cfg, 'GET', '/rest/ppp/active').catch(() => []),
+        profiles: await restReq(cfg, 'GET', '/rest/ppp/profile').catch(() => []),
+      };
+  return {
+    transport: resolved.transport,
+    secrets: (Array.isArray(raw.secrets) ? raw.secrets : []).map(normalizeSecret),
+    active: (Array.isArray(raw.active) ? raw.active : []).map(normalizeActive),
+    profiles: (Array.isArray(raw.profiles) ? raw.profiles : []).map((p) => p.name).filter(Boolean),
+  };
+}
+
+export async function createPppSecret(router, payload) {
+  const cfg = routerCfg(router);
+  const resolved = await resolveTransport(cfg);
+  if (resolved.transport === 'api') {
+    return addPppSecretViaApi({ ...cfg, useTls: resolved.useTls }, payload);
+  }
+  const body = {
+    name: payload.name,
+    password: payload.password,
+    service: payload.service || 'any',
+    profile: payload.profile || 'default',
+    disabled: payload.disabled ? 'true' : 'false',
+    ...(payload.localAddress ? { 'local-address': payload.localAddress } : {}),
+    ...(payload.remoteAddress ? { 'remote-address': payload.remoteAddress } : {}),
+    ...(payload.comment ? { comment: payload.comment } : {}),
+  };
+  return restReq(cfg, 'PUT', '/rest/ppp/secret', body);
+}
+
+export async function togglePppSecret(router, id, disabled) {
+  const cfg = routerCfg(router);
+  const resolved = await resolveTransport(cfg);
+  if (resolved.transport === 'api') {
+    return togglePppSecretViaApi({ ...cfg, useTls: resolved.useTls }, id, disabled);
+  }
+  return restReq(cfg, 'PATCH', `/rest/ppp/secret/${encodeURIComponent(id)}`, {
+    disabled: disabled ? 'true' : 'false',
+  });
+}
+
+export async function deletePppSecret(router, id) {
+  const cfg = routerCfg(router);
+  const resolved = await resolveTransport(cfg);
+  if (resolved.transport === 'api') {
+    return removePppSecretViaApi({ ...cfg, useTls: resolved.useTls }, id);
+  }
+  return restReq(cfg, 'DELETE', `/rest/ppp/secret/${encodeURIComponent(id)}`);
+}
+
+export async function kickPppActive(router, id) {
+  const cfg = routerCfg(router);
+  const resolved = await resolveTransport(cfg);
+  if (resolved.transport === 'api') {
+    return kickPppActiveViaApi({ ...cfg, useTls: resolved.useTls }, id);
+  }
+  return restReq(cfg, 'DELETE', `/rest/ppp/active/${encodeURIComponent(id)}`);
+}
+
+export async function listRoutes(router) {
+  const cfg = routerCfg(router);
+  const resolved = await resolveTransport(cfg);
+  const raw = resolved.transport === 'api'
+    ? await getRoutesViaApi({ ...cfg, useTls: resolved.useTls })
+    : await restReq(cfg, 'GET', '/rest/ip/route');
+  return {
+    transport: resolved.transport,
+    routes: (Array.isArray(raw) ? raw : []).map(normalizeRoute),
+  };
+}
+
+export async function createRoute(router, payload) {
+  const cfg = routerCfg(router);
+  const resolved = await resolveTransport(cfg);
+  if (resolved.transport === 'api') {
+    return addRouteViaApi({ ...cfg, useTls: resolved.useTls }, payload);
+  }
+  const body = {
+    'dst-address': payload.dstAddress,
+    gateway: payload.gateway,
+    distance: String(payload.distance ?? 1),
+    disabled: payload.disabled ? 'true' : 'false',
+    ...(payload.routingTable ? { 'routing-table': payload.routingTable } : {}),
+    ...(payload.comment ? { comment: payload.comment } : {}),
+  };
+  return restReq(cfg, 'PUT', '/rest/ip/route', body);
+}
+
+export async function toggleRoute(router, id, disabled) {
+  const cfg = routerCfg(router);
+  const resolved = await resolveTransport(cfg);
+  if (resolved.transport === 'api') {
+    return toggleRouteViaApi({ ...cfg, useTls: resolved.useTls }, id, disabled);
+  }
+  return restReq(cfg, 'PATCH', `/rest/ip/route/${encodeURIComponent(id)}`, {
+    disabled: disabled ? 'true' : 'false',
+  });
+}
+
+export async function deleteRoute(router, id) {
+  const cfg = routerCfg(router);
+  const resolved = await resolveTransport(cfg);
+  if (resolved.transport === 'api') {
+    return removeRouteViaApi({ ...cfg, useTls: resolved.useTls }, id);
+  }
+  return restReq(cfg, 'DELETE', `/rest/ip/route/${encodeURIComponent(id)}`);
+}
+
+export default {
+  testConnection,
+  getOverview,
+  resolveTransport,
+  pingViaRouter,
+  getVpnOverview,
+  createPppSecret,
+  togglePppSecret,
+  deletePppSecret,
+  kickPppActive,
+  listRoutes,
+  createRoute,
+  toggleRoute,
+  deleteRoute,
+};

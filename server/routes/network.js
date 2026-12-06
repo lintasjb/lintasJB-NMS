@@ -22,6 +22,7 @@ import { propagateNetworkStatus } from '../lib/topology.js';
 import { emitEvent } from '../lib/events.js';
 import { cloneProject, createProject } from '../lib/projects.js';
 import { projectGenieCache } from '../lib/genieacs-config.js';
+import { removeVpsClient, syncVpsStaticRoutes } from '../lib/vps-ctl.js';
 import { BASEMAPS } from '../basemaps.js';
 import { CABLE_ANIMATION_TYPES } from '../../public/js/cable-animations.js';
 import {
@@ -541,6 +542,12 @@ router.delete(
     db.olts = db.olts.filter((o) => o.projectId !== project.id);
     db.routers = db.routers.filter((r) => r.projectId !== project.id);
     db.splices = (db.splices || []).filter((s) => s.projectId !== project.id);
+    const removedVpn = (db.vpnClients || []).filter((c) => c.projectId === project.id);
+    const removedVpsRoutes = (db.vpsRoutes || []).filter((r) => r.projectId === project.id);
+    db.vpnClients = (db.vpnClients || []).filter((c) => c.projectId !== project.id);
+    db.vpsRoutes = (db.vpsRoutes || []).filter((r) => r.projectId !== project.id);
+    for (const vc of removedVpn) await removeVpsClient(vc.username).catch(() => {});
+    if (removedVpsRoutes.length) await syncVpsStaticRoutes(db.vpsRoutes).catch(() => {});
     if (db.settings?.integrations?.genieacsByProject) {
       delete db.settings.integrations.genieacsByProject[project.id];
     }

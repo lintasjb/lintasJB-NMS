@@ -7,6 +7,8 @@ export const ROUTES = {
   faults: { title: 'Fault Locator', subtitle: 'Deteksi titik putus kabel & gangguan perangkat' },
   attenuation: { title: 'Kalkulator Redaman', subtitle: 'Estimasi loss optik, splitter, dan jarak maksimal FTTH' },
   devices: { title: 'Perangkat', subtitle: 'GenieACS, OLT multi-vendor, dan MikroTik RouterOS' },
+  vpn: { title: 'Management VPN', subtitle: 'VPN L2TP/IPsec Server VPS dan PPP/VPN MikroTik RouterOS' },
+  routing: { title: 'Routing', subtitle: 'Static route subnet VPN di VPS dan tabel /ip/route MikroTik' },
   transfer: { title: 'Import / Export', subtitle: 'KML, KMZ, GeoJSON, dan CSV untuk project peta' },
   settings: { title: 'Pengaturan', subtitle: 'Branding, peta, alarm, lisensi, dan integrasi' },
   admin: { title: 'Admin Panel', subtitle: 'Kelola pengguna, project, aktivitas, dan sistem' },

@@ -149,6 +149,18 @@ export class HttpClient {
   post(path, opts = {}) {
     return this.request(path, { ...opts, method: 'POST' });
   }
+
+  put(path, opts = {}) {
+    return this.request(path, { ...opts, method: 'PUT' });
+  }
+
+  patch(path, opts = {}) {
+    return this.request(path, { ...opts, method: 'PATCH' });
+  }
+
+  delete(path, opts = {}) {
+    return this.request(path, { ...opts, method: 'DELETE' });
+  }
 }
 
 export function basicAuthHeader(username, password) {

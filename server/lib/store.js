@@ -26,6 +26,8 @@ const ARRAY_KEYS = [
   'orders',
   'activity',
   'splices',
+  'vpnClients',
+  'vpsRoutes',
 ];
 
 function mergeDefaults(target, defaults) {

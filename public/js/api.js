@@ -270,9 +270,38 @@ export const admin = {
   deleteProject: (id) => del(`/projects/${id}`),
 };
 
+export const vpn = {
+  overview: (projectId) => get(`/vpn/overview${qs({ projectId })}`),
+  createVpsClient: (projectId, payload) => post(`/vpn/vps/clients${qs({ projectId })}`, payload),
+  updateVpsClient: (id, projectId, payload) => put(`/vpn/vps/clients/${encodeURIComponent(id)}${qs({ projectId })}`, payload),
+  deleteVpsClient: (id, projectId) => del(`/vpn/vps/clients/${encodeURIComponent(id)}${qs({ projectId })}`),
+  vpsScript: (id, projectId) => get(`/vpn/vps/clients/${encodeURIComponent(id)}/script${qs({ projectId })}`),
+  routerOverview: (routerId, projectId) => get(`/vpn/router/${encodeURIComponent(routerId)}${qs({ projectId })}`),
+  createRouterSecret: (routerId, projectId, payload) => post(`/vpn/router/${encodeURIComponent(routerId)}/secrets${qs({ projectId })}`, payload),
+  toggleRouterSecret: (routerId, secretId, projectId, disabled) =>
+    post(`/vpn/router/${encodeURIComponent(routerId)}/secrets/${encodeURIComponent(secretId)}/toggle${qs({ projectId })}`, { disabled }),
+  deleteRouterSecret: (routerId, secretId, projectId) =>
+    del(`/vpn/router/${encodeURIComponent(routerId)}/secrets/${encodeURIComponent(secretId)}${qs({ projectId })}`),
+  kickRouterActive: (routerId, activeId, projectId) =>
+    post(`/vpn/router/${encodeURIComponent(routerId)}/active/${encodeURIComponent(activeId)}/kick${qs({ projectId })}`, {}),
+};
+
+export const routing = {
+  overview: (projectId) => get(`/routing/overview${qs({ projectId })}`),
+  createVpsRoute: (projectId, payload) => post(`/routing/vps/routes${qs({ projectId })}`, payload),
+  toggleVpsRoute: (id, projectId, enabled) => post(`/routing/vps/routes/${encodeURIComponent(id)}/toggle${qs({ projectId })}`, { enabled }),
+  deleteVpsRoute: (id, projectId) => del(`/routing/vps/routes/${encodeURIComponent(id)}${qs({ projectId })}`),
+  routerRoutes: (routerId, projectId) => get(`/routing/router/${encodeURIComponent(routerId)}/routes${qs({ projectId })}`),
+  createRouterRoute: (routerId, projectId, payload) => post(`/routing/router/${encodeURIComponent(routerId)}/routes${qs({ projectId })}`, payload),
+  toggleRouterRoute: (routerId, routeId, projectId, disabled) =>
+    post(`/routing/router/${encodeURIComponent(routerId)}/routes/${encodeURIComponent(routeId)}/toggle${qs({ projectId })}`, { disabled }),
+  deleteRouterRoute: (routerId, routeId, projectId) =>
+    del(`/routing/router/${encodeURIComponent(routerId)}/routes/${encodeURIComponent(routeId)}${qs({ projectId })}`),
+};
+
 export default {
   get, post, put, del, request, qs, download, upload,
-  auth, bootstrap, stats, integration, admin,
+  auth, bootstrap, stats, integration, admin, vpn, routing,
   getToken, setSession, clearSession, getProjectId, setProjectId,
   connectEvents, closeEvents,
 };
