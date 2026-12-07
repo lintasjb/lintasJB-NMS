@@ -2,6 +2,7 @@ import { getDb, save } from './lib/store.js';
 import { routerConfig } from './lib/router-config.js';
 import { oltConfig } from './lib/olt-config.js';
 import {
+  applyDeviceUpdatesToLinkedNodes,
   genieConfigForProject,
   projectGenieCache,
   projectGenieSettings,
@@ -116,60 +117,40 @@ async function pollGenieacs(db, settings, result, created) {
 
   for (const project of targets) {
     const cfg = genieConfigForProject(db, project.id);
+    const prevCache = projectGenieCache(db, project.id);
     try {
-      const devices = await genieacs.listDevices(cfg, { limit: 300 });
-      const faults = await genieacs.listFaults(cfg, { limit: 50 }).catch(() => []);
+      const [rawDevices, faults, pendingReboots] = await Promise.all([
+        genieacs.listDevices(cfg, { limit: 300 }),
+        genieacs.listFaults(cfg, { limit: 50 }).catch(() => []),
+        genieacs.listPendingRebootIds(cfg),
+      ]);
+      const { devices, rebooting } = genieacs.applyRebootTracking(
+        rawDevices,
+        prevCache,
+        pendingReboots,
+        cfg.offlineAfterSec
+      );
       const at = nowIso();
       const onlineCount = devices.filter((d) => d.online).length;
       const offlineCount = devices.filter((d) => !d.online).length;
       setProjectGenieCache(db, project.id, {
         devices,
         faults,
+        rebooting,
         lastRunAt: at,
         error: null,
         online: onlineCount,
         offline: offlineCount,
       });
 
+      const syncRes = applyDeviceUpdatesToLinkedNodes(db, project.id, devices);
+      let changed = syncRes.updated;
       const projectOnts = db.nodes.filter((n) => n.projectId === project.id && n.type === 'ont');
-      let changed = 0;
-      const serialSet = new Set(devices.map((d) => normKey(d.serial)));
-      const linkedToDevice = (n) => Boolean(n.genieacsSerial) && serialSet.has(normKey(n.genieacsSerial));
-      const ontByName = new Map();
-      for (const n of projectOnts) {
-        for (const key of [normKey(n.name), normKey(n.code)]) {
-          if (!key) continue;
-          if (!ontByName.has(key)) ontByName.set(key, new Set());
-          ontByName.get(key).add(n);
-        }
-      }
-      for (const dev of devices) {
-        const pppoe = normKey(dev.pppoeUser);
-        if (!pppoe) continue;
-        const candidates = [...(ontByName.get(pppoe) || [])];
-        if (candidates.length !== 1) continue;
-        const node = candidates[0];
-        if (linkedToDevice(node)) continue;
-        node.genieacsSerial = dev.serial;
-        node.updatedAt = at;
-        changed += 1;
-      }
+      const devBySerial = new Map(devices.map((d) => [normKey(d.serial), d]));
       for (const node of projectOnts) {
-        if (!linkedToDevice(node)) continue;
-        const dev = devices.find((d) => normKey(d.serial) === normKey(node.genieacsSerial));
+        const dev = node.genieacsSerial ? devBySerial.get(normKey(node.genieacsSerial)) : null;
         if (!dev) continue;
         affectedProjects.add(project.id);
-        const next = dev.online ? 'online' : 'offline';
-        if (node.status !== next) {
-          node.status = next;
-          node.updatedAt = at;
-          changed += 1;
-        }
-        node.lastSeenAt = dev.lastInform || node.lastSeenAt;
-        node.rxPower = dev.rxPower ?? node.rxPower;
-        node.txPower = dev.txPower ?? node.txPower;
-        if (dev.ip) node.ip = dev.ip;
-        if (dev.uptime !== null && dev.uptime !== undefined) node.uptimeSec = dev.uptime;
         const key = `genieacs:offline:${project.id}:${dev.serial}`;
         if (!dev.online) {
           raise(
@@ -182,7 +163,9 @@ async function pollGenieacs(db, settings, result, created) {
               source: 'genieacs',
               dedupeKey: key,
               title: `ONT offline: ${node.name}`,
-              message: `GenieACS tidak menerima inform dari ${dev.serial} sejak ${dev.lastInform || 'tidak diketahui'}.`,
+              message: dev.rebooting
+                ? `ONT ${dev.serial} sedang reboot hingga inform diterima kembali.`
+                : `GenieACS tidak menerima inform dari ${dev.serial} sejak ${dev.lastInform || 'tidak diketahui'}.`,
             },
             created
           );

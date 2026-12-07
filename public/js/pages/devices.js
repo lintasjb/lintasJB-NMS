@@ -683,6 +683,55 @@ async function showRouterInterfaces(router) {
 
 export async function render(view) {
   let tab = 'genieacs';
+  let rebootPollTimer = null;
+  let rebootPollTries = 0;
+
+  function stopRebootPolling() {
+    if (rebootPollTimer) {
+      clearInterval(rebootPollTimer);
+      rebootPollTimer = null;
+    }
+    rebootPollTries = 0;
+  }
+
+  async function refreshGenieFromServer({ silent = true } = {}) {
+    if (!state.projectId || !state.settings.integrations?.genieacs?.url) return;
+    try {
+      const res = await api.integration.genieacsDevices(state.projectId);
+      state.integrations.genieacs = {
+        ...(state.integrations.genieacs || {}),
+        devices: res.devices || [],
+        faults: res.faults || [],
+        online: res.online ?? 0,
+        offline: res.offline ?? 0,
+        lastRunAt: new Date().toISOString(),
+        error: null,
+      };
+      if (tab === 'genieacs' && view.isConnected) renderTab('genieacs');
+      if (!(res.devices || []).some((d) => d.rebooting)) stopRebootPolling();
+    } catch (err) {
+      if (!silent) toast.error('Gagal mengambil data GenieACS', err.message);
+    }
+  }
+
+  function ensureRebootPolling() {
+    const devices = state.integrations.genieacs?.devices || [];
+    if (!devices.some((d) => d.rebooting)) {
+      stopRebootPolling();
+      return;
+    }
+    if (rebootPollTimer) return;
+    rebootPollTries = 0;
+    rebootPollTimer = setInterval(async () => {
+      if (!view.isConnected || rebootPollTries >= 26) {
+        stopRebootPolling();
+        return;
+      }
+      rebootPollTries += 1;
+      await refreshGenieFromServer({ silent: true });
+    }, 8000);
+  }
+
   view.innerHTML = `<div class="page">
     <div class="page-toolbar">
       <div><h2>Perangkat & integrasi</h2><p>Kelola GenieACS NBI, OLT HiOSO/multi-vendor, dan MikroTik RouterOS dalam satu tempat.</p></div>
@@ -722,6 +771,7 @@ export async function render(view) {
           <div class="ic-title"><b>GenieACS NBI ${statusPill(cfg.enabled ? 'online' : 'planned', { online: { label: 'Aktif', tone: 'ok' }, planned: { label: 'Nonaktif', tone: '' } })}</b><span>${esc(cfg.url || 'Belum dikonfigurasi')} · TR-069 CWMP</span></div>
           <div class="row">
             <button class="btn btn-sm btn-soft" data-genie-test>${icon('zap')} Test</button>
+            <button class="btn btn-sm btn-soft" data-genie-poll title="Ambil status, RX, dan SSID terbaru dari GenieACS">${icon('refresh')} Refresh</button>
             <button class="btn btn-sm btn-primary" data-genie-sync>${icon('refresh')} Sync ONT</button>
             <button class="icon-btn" data-settings title="Konfigurasi">${icon('settings')}</button>
           </div>
@@ -743,19 +793,32 @@ export async function render(view) {
         <div class="panel-head"><div><h3>${icon('wifi')} Device GenieACS</h3><p>${devices.length ? `${devices.length} device ter-cache · terakhir ${fmt.ago(cache.lastRunAt)}` : 'Belum ada device. Klik Sync ONT setelah GenieACS dikonfigurasi.'}</p></div></div>
         ${devices.length ? `<div class="table-wrap" style="max-height:520px;overflow:auto"><table class="data-table">
           <thead><tr><th>Serial</th><th>Device</th><th>Status</th><th>IP / PPPoE</th><th>SSID</th><th>Rx</th><th>Last inform</th><th></th></tr></thead>
-          <tbody>${devices.slice(0, 200).map((d) => `<tr>
+          <tbody>${devices.slice(0, 200).map((d) => {
+            const rxNum = d.rxPower !== null && d.rxPower !== undefined ? Number(d.rxPower) : null;
+            const rxCls = rxNum !== null && Number.isFinite(rxNum)
+              ? (rxNum <= -28 ? 'text-danger' : rxNum <= -25 ? 'text-warn' : '')
+              : '';
+            const extraSsids = Array.isArray(d.ssids) && d.ssids.length > 1
+              ? ` <span class="dim" title="${esc(d.ssids.join(', '))}">(+${d.ssids.length - 1})</span>`
+              : '';
+            return `<tr>
             <td class="mono" style="font-size:10px">${esc(d.serial)}</td>
             <td><b>${esc([d.manufacturer, d.model].filter(Boolean).join(' '))}</b><br><span class="dim" style="font-size:9px">${esc(d.softwareVersion || '')}</span></td>
-            <td>${d.online ? '<span class="pill pill--ok">Online</span>' : '<span class="pill pill--danger">Offline</span>'}</td>
+            <td>${d.online
+              ? '<span class="pill pill--ok">Online</span>'
+              : d.rebooting
+                ? '<span class="pill pill--danger">Offline</span><br><span class="dim" style="font-size:9px">Rebooting…</span>'
+                : '<span class="pill pill--danger">Offline</span>'}</td>
             <td class="mono" style="font-size:9.5px">${esc(d.ip || '—')}<br><span class="dim">${esc(d.pppoeUser || '')}</span></td>
-            <td class="muted" style="font-size:9.5px">${esc(d.ssid || '—')}</td>
-            <td class="mono" style="font-size:10px">${d.rxPower !== null && d.rxPower !== undefined ? `${Number(d.rxPower).toFixed(2)} dBm` : '—'}</td>
+            <td class="muted" style="font-size:9.5px">${esc(d.ssid || '—')}${extraSsids}</td>
+            <td class="mono ${rxCls}" style="font-size:10px">${rxNum !== null && Number.isFinite(rxNum) ? `${rxNum.toFixed(2)} dBm` : '—'}</td>
             <td class="muted" style="font-size:9px">${esc(fmt.ago(d.lastInform))}</td>
             <td><div class="cell-actions">
               <button class="icon-btn" data-genie-refresh="${esc(d.id)}" title="Refresh object">${icon('refresh')}</button>
               <button class="icon-btn" data-genie-reboot="${esc(d.id)}" title="Reboot">${icon('zap')}</button>
             </div></td>
-          </tr>`).join('')}</tbody>
+          </tr>`;
+          }).join('')}</tbody>
         </table></div>` : empty('globe', 'Belum ada device GenieACS', 'Konfigurasikan URL NBI dan kredensial, lalu lakukan sinkronisasi.')}
       </section>`;
   }
@@ -921,6 +984,16 @@ export async function render(view) {
         finally { target.disabled = false; }
         return;
       }
+      if (target.matches('[data-genie-poll]')) {
+        target.disabled = true;
+        try {
+          await refreshGenieFromServer({ silent: false });
+          toast.success('Data GenieACS diperbarui', 'Status, RX, dan SSID terbaru berhasil dimuat.');
+        } finally {
+          target.disabled = false;
+        }
+        return;
+      }
       if (target.matches('[data-genie-sync]')) {
         const ok = await confirmDialog({ title: 'Sinkronisasi GenieACS', message: 'ONT baru akan dibuat dari device yang belum tertaut. Lanjutkan?', confirmText: 'Sync sekarang' });
         if (!ok) return;
@@ -934,16 +1007,34 @@ export async function render(view) {
       }
       const gRefresh = target.dataset.genieRefresh;
       if (gRefresh) {
-        try { await api.integration.genieacsRefresh(gRefresh, state.projectId); toast.success('Refresh dikirim', 'Task refreshObject dikirim ke GenieACS.'); }
-        catch (err) { errorToast(err); }
+        try {
+          await api.integration.genieacsRefresh(gRefresh, state.projectId);
+          toast.success('Refresh dikirim', 'Mengambil parameter terbaru dari perangkat…');
+          setTimeout(() => { if (view.isConnected) refreshGenieFromServer({ silent: true }); }, 2500);
+        } catch (err) { errorToast(err); }
         return;
       }
       const gReboot = target.dataset.genieReboot;
       if (gReboot) {
-        const ok = await confirmDialog({ title: 'Reboot ONT?', message: 'Perangkat akan reboot dan koneksi pelanggan terputus sementara.', confirmText: 'Reboot ONT', danger: true });
+        const ok = await confirmDialog({ title: 'Reboot ONT?', message: 'Perangkat akan reboot dan status menjadi Offline hingga inform diterima kembali.', confirmText: 'Reboot ONT', danger: true });
         if (!ok) return;
-        try { await api.integration.genieacsReboot(gReboot, state.projectId); toast.success('Reboot dikirim', 'Task reboot dikirim ke perangkat.'); }
-        catch (err) { errorToast(err); }
+        try {
+          const res = await api.integration.genieacsReboot(gReboot, state.projectId);
+          if (state.integrations.genieacs) {
+            if (Array.isArray(res.devices)) {
+              state.integrations.genieacs.devices = res.devices;
+            } else {
+              state.integrations.genieacs.devices = (state.integrations.genieacs.devices || []).map((d) =>
+                d.id === gReboot ? { ...d, online: false, rebooting: true } : d
+              );
+            }
+            if (res.online !== undefined) state.integrations.genieacs.online = res.online;
+            if (res.offline !== undefined) state.integrations.genieacs.offline = res.offline;
+          }
+          if (tab === 'genieacs') renderTab('genieacs');
+          ensureRebootPolling();
+          toast.success('Reboot dikirim', res.message || 'Status ONT offline hingga inform diterima kembali.');
+        } catch (err) { errorToast(err); }
         return;
       }
 
@@ -1006,6 +1097,7 @@ export async function render(view) {
   addRouter.addEventListener('click', () => openRouterModal({}));
 
   renderTab(tab);
+  ensureRebootPolling();
 }
 
 export default { render };

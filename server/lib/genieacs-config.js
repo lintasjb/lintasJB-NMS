@@ -12,6 +12,7 @@ export const EMPTY_GENIEACS_CONFIG = {
 export const EMPTY_GENIEACS_CACHE = {
   devices: [],
   faults: [],
+  rebooting: {},
   lastRunAt: null,
   error: null,
 };
@@ -79,8 +80,84 @@ export function projectGenieCache(db, projectId) {
 export function setProjectGenieCache(db, projectId, next) {
   ensureGenieMaps(db);
   if (!projectId) return { ...EMPTY_GENIEACS_CACHE };
-  db.cache.genieacsByProject[projectId] = next;
-  return next;
+  const prev = db.cache.genieacsByProject[projectId];
+  const merged = {
+    ...EMPTY_GENIEACS_CACHE,
+    ...next,
+    rebooting:
+      next && next.rebooting !== undefined
+        ? next.rebooting
+        : (prev?.rebooting && typeof prev.rebooting === 'object' ? prev.rebooting : {}),
+  };
+  db.cache.genieacsByProject[projectId] = merged;
+  return merged;
+}
+
+/** Sinkronkan status, RX/TX power, IP, uptime, & SSID dari perangkat GenieACS ke node ONT tertaut. */
+export function applyDeviceUpdatesToLinkedNodes(db, projectId, devices = []) {
+  const projectOnts = (db.nodes || []).filter((n) => n.projectId === projectId && n.type === 'ont');
+  const serialSet = new Set(devices.map((d) => normKey(d.serial)).filter(Boolean));
+  const bySerial = new Map();
+  for (const d of devices) {
+    const key = normKey(d.serial);
+    if (key) bySerial.set(key, d);
+  }
+  const ontByName = new Map();
+  for (const n of projectOnts) {
+    for (const key of [normKey(n.name), normKey(n.code)]) {
+      if (!key) continue;
+      if (!ontByName.has(key)) ontByName.set(key, new Set());
+      ontByName.get(key).add(n);
+    }
+  }
+
+  const at = new Date().toISOString();
+  let linked = 0;
+  let updated = 0;
+  let statusChanged = false;
+  const matchedSerials = new Set();
+
+  for (const dev of devices) {
+    const serialKey = normKey(dev.serial);
+    if (!serialKey) continue;
+    const candidates = [...(ontByName.get(normKey(dev.pppoeUser)) || [])];
+    if (candidates.length === 1) {
+      const n = candidates[0];
+      if (!n.genieacsSerial || !serialSet.has(normKey(n.genieacsSerial))) {
+        n.genieacsSerial = dev.serial;
+        n.updatedAt = at;
+        updated += 1;
+      }
+    }
+  }
+
+  for (const node of projectOnts) {
+    const serialKey = normKey(node.genieacsSerial);
+    const dev = serialKey ? bySerial.get(serialKey) : null;
+    if (!dev) continue;
+    matchedSerials.add(serialKey);
+    linked += 1;
+    const next = dev.online ? 'online' : 'offline';
+    if (node.status !== next) {
+      node.status = next;
+      node.updatedAt = at;
+      updated += 1;
+      statusChanged = true;
+    }
+    if (dev.lastInform) node.lastSeenAt = dev.lastInform;
+    if (dev.rxPower !== null && dev.rxPower !== undefined) node.rxPower = dev.rxPower;
+    if (dev.txPower !== null && dev.txPower !== undefined) node.txPower = dev.txPower;
+    if (dev.ip && node.ip !== dev.ip) node.ip = dev.ip;
+    if (dev.uptime !== null && dev.uptime !== undefined && node.uptimeSec !== dev.uptime) {
+      node.uptimeSec = dev.uptime;
+    }
+    if (!node.properties || typeof node.properties !== 'object') node.properties = {};
+    if (dev.ssid) node.properties.ssid = dev.ssid;
+    if (dev.rxPower !== null && dev.rxPower !== undefined) node.properties.rxPower = dev.rxPower;
+    if (dev.ip) node.properties.ip = dev.ip;
+  }
+
+  return { linked, updated, statusChanged, matchedSerials };
 }
 
 /**

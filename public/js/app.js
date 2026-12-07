@@ -411,8 +411,8 @@ function connectEvents() {
         }
         return;
       }
-      if (type === 'router:changed') {
-        scheduleRefresh(300);
+      if (type === 'router:changed' || type === 'integrations') {
+        scheduleRefresh(260);
       }
     },
   });

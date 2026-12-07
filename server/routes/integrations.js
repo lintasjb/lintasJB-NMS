@@ -14,6 +14,7 @@ import { routerConfig } from '../lib/router-config.js';
 import { oltConfig } from '../lib/olt-config.js';
 import { propagateNetworkStatus } from '../lib/topology.js';
 import {
+  applyDeviceUpdatesToLinkedNodes,
   genieConfigForProject,
   projectGenieCache,
   projectGenieSettings,
@@ -152,20 +153,34 @@ router.get(
     const project = resolveProject(req, { required: true });
     const cfg = genieConfigForProject(db, project.id);
     if (!cfg.url) throw httpError(400, 'URL GenieACS belum dikonfigurasi pada project ini.');
+    const prevCache = projectGenieCache(db, project.id);
     try {
-      const [devices, faults] = await Promise.all([
+      const [rawDevices, faults, pendingReboots] = await Promise.all([
         genieacs.listDevices(cfg, { limit: 500 }),
         genieacs.listFaults(cfg, { limit: 100 }).catch(() => []),
+        genieacs.listPendingRebootIds(cfg),
       ]);
+      const { devices, rebooting } = genieacs.applyRebootTracking(
+        rawDevices,
+        prevCache,
+        pendingReboots,
+        cfg.offlineAfterSec
+      );
       const entry = {
         devices,
         faults,
+        rebooting,
         lastRunAt: new Date().toISOString(),
         error: null,
         online: devices.filter((d) => d.online).length,
         offline: devices.filter((d) => !d.online).length,
       };
       setProjectGenieCache(db, project.id, entry);
+      const syncRes = applyDeviceUpdatesToLinkedNodes(db, project.id, devices);
+      if (syncRes.statusChanged) {
+        propagateNetworkStatus(db, [project.id]);
+        emitEvent('nodes', { projectId: project.id, source: 'genieacs-poll' });
+      }
       save();
       res.json({
         devices,
@@ -176,7 +191,7 @@ router.get(
       });
     } catch (err) {
       setProjectGenieCache(db, project.id, {
-        ...projectGenieCache(db, project.id),
+        ...prevCache,
         error: err.message,
         lastRunAt: new Date().toISOString(),
       });
@@ -221,7 +236,45 @@ router.post(
     const cfg = genieConfigForProject(db, project.id);
     if (!cfg.url) throw httpError(400, 'URL GenieACS belum dikonfigurasi pada project ini.');
     const deviceId = await resolveGenieDeviceId(cfg, req.params.id);
+    const prevCache = projectGenieCache(db, project.id);
+    let snapshot = (prevCache.devices || []).find((d) => d.id === deviceId) || null;
+    if (!snapshot) {
+      const raw = await genieacs.getDeviceRaw(cfg, deviceId).catch(() => null);
+      if (raw) snapshot = genieacs.normalizeDevice(raw, cfg.offlineAfterSec);
+    }
+
     await genieacs.rebootDevice(cfg, deviceId);
+
+    const nowMs = Date.now();
+    const rebootEntry = {
+      requestedAt: new Date(nowMs).toISOString(),
+      requestedAtMs: nowMs,
+      prevLastInform: snapshot?.lastInform || null,
+      prevLastBoot: snapshot?.lastBoot || null,
+      prevUptime: snapshot?.uptime ?? null,
+      serial: snapshot?.serial || '',
+    };
+    const nextRebooting = { ...(prevCache.rebooting || {}), [deviceId]: rebootEntry };
+    const updatedDevices = (prevCache.devices || []).map((d) =>
+      d.id === deviceId || (snapshot?.serial && normKey(d.serial) === normKey(snapshot.serial))
+        ? { ...d, online: false, rebooting: true }
+        : d
+    );
+    const nextCache = setProjectGenieCache(db, project.id, {
+      ...prevCache,
+      devices: updatedDevices,
+      rebooting: nextRebooting,
+      online: updatedDevices.filter((d) => d.online).length,
+      offline: updatedDevices.filter((d) => !d.online).length,
+      lastRunAt: new Date(nowMs).toISOString(),
+    });
+    const syncRes = applyDeviceUpdatesToLinkedNodes(db, project.id, nextCache.devices);
+    if (syncRes.statusChanged) {
+      propagateNetworkStatus(db, [project.id]);
+      emitEvent('nodes', { projectId: project.id, source: 'genieacs-reboot' });
+    }
+    emitEvent('integrations', { projectId: project.id, source: 'genieacs-reboot' });
+
     pushActivity(db, {
       userId: req.user.id,
       userName: req.user.name,
@@ -230,7 +283,13 @@ router.post(
       detail: `Mengirim task reboot ke device ${deviceId}.`,
     });
     save();
-    res.json({ ok: true, message: 'Task reboot dikirim ke perangkat.' });
+    res.json({
+      ok: true,
+      message: 'Task reboot dikirim. Status ONT offline hingga inform diterima kembali.',
+      devices: nextCache.devices,
+      online: nextCache.online,
+      offline: nextCache.offline,
+    });
   })
 );
 
@@ -244,9 +303,29 @@ router.post(
     const project = resolveProject(req, { required: true });
     const cfg = genieConfigForProject(db, project.id);
     if (!cfg.url) throw httpError(400, 'URL GenieACS belum dikonfigurasi pada project ini.');
-    const devices = await genieacs.listDevices(cfg, { limit: 500 });
-    let linked = 0;
-    let updated = 0;
+    const prevCache = projectGenieCache(db, project.id);
+    const [rawDevices, pendingReboots] = await Promise.all([
+      genieacs.listDevices(cfg, { limit: 500 }),
+      genieacs.listPendingRebootIds(cfg),
+    ]);
+    const { devices, rebooting } = genieacs.applyRebootTracking(
+      rawDevices,
+      prevCache,
+      pendingReboots,
+      cfg.offlineAfterSec
+    );
+    setProjectGenieCache(db, project.id, {
+      ...prevCache,
+      devices,
+      rebooting,
+      lastRunAt: new Date().toISOString(),
+      error: null,
+      online: devices.filter((d) => d.online).length,
+      offline: devices.filter((d) => !d.online).length,
+    });
+    const syncRes = applyDeviceUpdatesToLinkedNodes(db, project.id, devices);
+    const linked = syncRes.linked;
+    const updated = syncRes.updated;
     let created = 0;
     let skipped = 0;
     const license = licenseStatusFor(db, req.user);
@@ -260,41 +339,7 @@ router.post(
     );
     for (const device of devices) {
       const serialKey = normKey(device.serial);
-      const pppoeKey = normKey(device.pppoeUser);
-      // Cocokkan lewat serial ACS, atau lewat login PPPoE yang sama dengan
-      // nama/kode ONT. ONT impor OLT menyimpan serial MAC di genieacsSerial,
-      // sehingga pencocokan serial saja tidak pernah berhasil.
-      let node = db.nodes.find(
-        (n) => n.projectId === project.id && normKey(n.genieacsSerial) === serialKey
-      );
-      if (!node && pppoeKey) {
-        const candidates = db.nodes.filter(
-          (n) =>
-            n.projectId === project.id &&
-            n.type === 'ont' &&
-            (normKey(n.name) === pppoeKey || normKey(n.code) === pppoeKey)
-        );
-        if (candidates.length === 1) node = candidates[0];
-      }
-      if (node) {
-        if (normKey(node.genieacsSerial) !== serialKey) {
-          node.genieacsSerial = device.serial;
-          updated += 1;
-        }
-        const next = device.online ? 'online' : 'offline';
-        if (node.status !== next) {
-          node.status = next;
-          updated += 1;
-        }
-        if (device.ip && node.ip !== device.ip) node.ip = device.ip;
-        if (device.uptime !== null && device.uptime !== undefined && node.uptimeSec !== device.uptime) {
-          node.uptimeSec = device.uptime;
-        }
-        node.updatedAt = new Date().toISOString();
-        node.lastSeenAt = device.lastInform;
-        linked += 1;
-        continue;
-      }
+      if (syncRes.matchedSerials.has(serialKey)) continue;
       if (!req.body.createMissing) {
         skipped += 1;
         continue;
@@ -426,6 +471,32 @@ router.post(
       }
     }
     const alarmProjectId = matchedNode?.projectId || requestedPid || null;
+    if (alarmProjectId && serial) {
+      const pCache = projectGenieCache(db, alarmProjectId);
+      const nextRebooting = { ...(pCache.rebooting || {}) };
+      for (const [rid, entry] of Object.entries(nextRebooting)) {
+        if (normKey(rid) === normKey(serial) || normKey(entry?.serial) === normKey(serial)) {
+          if (online) delete nextRebooting[rid];
+        }
+      }
+      const nextDevices = (pCache.devices || []).map((d) => {
+        if (normKey(d.serial) !== normKey(serial) && normKey(d.id) !== normKey(serial)) return d;
+        return {
+          ...d,
+          online,
+          rebooting: online ? false : Boolean(d.rebooting),
+          lastInform: online ? new Date().toISOString() : d.lastInform,
+        };
+      });
+      setProjectGenieCache(db, alarmProjectId, {
+        ...pCache,
+        devices: nextDevices,
+        rebooting: nextRebooting,
+        online: nextDevices.filter((d) => d.online).length,
+        offline: nextDevices.filter((d) => !d.online).length,
+      });
+      emitEvent('integrations', { projectId: alarmProjectId, source: 'webhook' });
+    }
     const dedupeKey = `genieacs:offline:${alarmProjectId || 'global'}:${serial}`;
     let alarm = null;
     if (!online && serial) {
