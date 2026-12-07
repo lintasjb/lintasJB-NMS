@@ -7,6 +7,7 @@
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
+    "start:vpn": "node server/vpn-server.js",
     "dev": "node --watch server/index.js"
   },
   "engines": {

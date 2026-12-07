@@ -1,7 +1,8 @@
 import express from 'express';
+import crypto from 'node:crypto';
 import { getDb, save, DATA_DIR } from '../lib/store.js';
 import { requireAuth, requireRole, publicUser } from '../lib/auth.js';
-import { hasSecret } from '../lib/secret.js';
+import { hasSecret, getJwtSecret } from '../lib/secret.js';
 import {
   assertNodeQuotaFor,
   keyForUser,
@@ -546,8 +547,30 @@ router.delete(
     const removedVpsRoutes = (db.vpsRoutes || []).filter((r) => r.projectId === project.id);
     db.vpnClients = (db.vpnClients || []).filter((c) => c.projectId !== project.id);
     db.vpsRoutes = (db.vpsRoutes || []).filter((r) => r.projectId !== project.id);
-    for (const vc of removedVpn) await removeVpsClient(vc.username).catch(() => {});
-    if (removedVpsRoutes.length) await syncVpsStaticRoutes(db.vpsRoutes).catch(() => {});
+    let remoteCleaned = false;
+    const vpnServiceUrl = (process.env.VPN_SERVICE_URL || 'http://127.0.0.1:8788').trim();
+    if (vpnServiceUrl && vpnServiceUrl !== 'disabled') {
+      try {
+        const sig = crypto
+          .createHmac('sha256', getJwtSecret())
+          .update(String(project.id))
+          .digest('hex');
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 3000);
+        const resp = await fetch(
+          `${vpnServiceUrl.replace(/\/+$/, '')}/api/internal/projects/${encodeURIComponent(project.id)}/cleanup`,
+          { method: 'POST', headers: { 'x-internal-auth': sig }, signal: ctrl.signal }
+        );
+        clearTimeout(t);
+        remoteCleaned = resp.ok;
+      } catch {
+        remoteCleaned = false;
+      }
+    }
+    if (!remoteCleaned) {
+      for (const vc of removedVpn) await removeVpsClient(vc.username).catch(() => {});
+      if (removedVpsRoutes.length) await syncVpsStaticRoutes(db.vpsRoutes).catch(() => {});
+    }
     if (db.settings?.integrations?.genieacsByProject) {
       delete db.settings.integrations.genieacsByProject[project.id];
     }

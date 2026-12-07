@@ -9,10 +9,22 @@ const DATA_DIR = process.env.DATA_DIR
   : path.resolve(process.cwd(), 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const TMP_FILE = path.join(DATA_DIR, 'db.json.tmp');
+const VPN_DB_FILE = path.join(DATA_DIR, 'vpn-db.json');
+const VPN_TMP_FILE = path.join(DATA_DIR, 'vpn-db.json.tmp');
 
 let data = null;
 let timer = null;
 let dirty = false;
+let storeRole = '';
+let lastMainMtimeMs = 0;
+
+export function setStoreRole(role) {
+  storeRole = role === 'vpn' ? 'vpn' : 'nms';
+}
+
+function isVpnRole() {
+  return (storeRole || process.env.STORE_ROLE) === 'vpn';
+}
 
 const ARRAY_KEYS = [
   'users',
@@ -94,7 +106,79 @@ function normalize(db) {
   return db;
 }
 
+function atomicWriteJson(tmpPath, targetPath, payload) {
+  const json = JSON.stringify(payload, null, 2);
+  fs.writeFileSync(tmpPath, json, 'utf8');
+  try {
+    fs.renameSync(tmpPath, targetPath);
+  } catch {
+    fs.rmSync(targetPath, { force: true });
+    fs.renameSync(tmpPath, targetPath);
+  }
+}
+
+function readMainMtime() {
+  try {
+    return fs.statSync(DB_FILE).mtimeMs || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function readMainSnapshot() {
+  let snapshot;
+  if (fs.existsSync(DB_FILE)) {
+    try {
+      snapshot = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+    } catch {
+      return null;
+    }
+  } else {
+    snapshot = buildSeed();
+  }
+  const prevDirty = dirty;
+  normalize(snapshot);
+  dirty = prevDirty;
+  return snapshot;
+}
+
+function loadVpnDbOverlay(target) {
+  if (fs.existsSync(VPN_DB_FILE)) {
+    try {
+      const vpnStore = JSON.parse(fs.readFileSync(VPN_DB_FILE, 'utf8'));
+      target.vpnClients = Array.isArray(vpnStore.vpnClients) ? vpnStore.vpnClients : [];
+      target.vpsRoutes = Array.isArray(vpnStore.vpsRoutes) ? vpnStore.vpsRoutes : [];
+      return false;
+    } catch (err) {
+      console.error('[vpn-db] gagal membaca vpn-db.json:', err.message);
+    }
+  }
+  return true;
+}
+
 export function getDb() {
+  if (isVpnRole()) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    if (!data) {
+      data = readMainSnapshot() || normalize(buildSeed());
+      lastMainMtimeMs = readMainMtime();
+      const needsSeedWrite = loadVpnDbOverlay(data);
+      if (needsSeedWrite) saveNow();
+      return data;
+    }
+    const currentMtime = readMainMtime();
+    if (currentMtime && currentMtime !== lastMainMtimeMs) {
+      const refreshed = readMainSnapshot();
+      if (refreshed) {
+        refreshed.vpnClients = Array.isArray(data.vpnClients) ? data.vpnClients : [];
+        refreshed.vpsRoutes = Array.isArray(data.vpsRoutes) ? data.vpsRoutes : [];
+        data = refreshed;
+        lastMainMtimeMs = currentMtime;
+      }
+    }
+    return data;
+  }
+
   if (data) return data;
   fs.mkdirSync(DATA_DIR, { recursive: true });
   if (fs.existsSync(DB_FILE)) {
@@ -131,15 +215,22 @@ export function save() {
 export function saveNow() {
   if (!data) return;
   fs.mkdirSync(DATA_DIR, { recursive: true });
-  const json = JSON.stringify(data, null, 2);
-  try {
-    fs.writeFileSync(TMP_FILE, json, 'utf8');
+  if (isVpnRole()) {
     try {
-      fs.renameSync(TMP_FILE, DB_FILE);
-    } catch {
-      fs.rmSync(DB_FILE, { force: true });
-      fs.renameSync(TMP_FILE, DB_FILE);
+      atomicWriteJson(VPN_TMP_FILE, VPN_DB_FILE, {
+        version: 1,
+        updatedAt: new Date().toISOString(),
+        vpnClients: Array.isArray(data.vpnClients) ? data.vpnClients : [],
+        vpsRoutes: Array.isArray(data.vpsRoutes) ? data.vpsRoutes : [],
+      });
+    } catch (err) {
+      console.error('[vpn-db] gagal menyimpan vpn-db.json:', err.message);
     }
+    dirty = false;
+    return;
+  }
+  try {
+    atomicWriteJson(TMP_FILE, DB_FILE, data);
   } catch (err) {
     console.error('[db] gagal menyimpan db:', err.message);
   }
@@ -184,4 +275,4 @@ process.on('SIGTERM', () => {
   process.exit(0);
 });
 
-export { DATA_DIR, DB_FILE };
+export { DATA_DIR, DB_FILE, VPN_DB_FILE };

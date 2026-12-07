@@ -310,7 +310,10 @@ export async function render(view) {
     if (tab === 'mikrotik' && selectedRouterId && !routerData && !routerLoading) loadRouterRoutes();
   });
 
-  view.querySelector('[data-go-vpn]')?.addEventListener('click', () => navigate('vpn'));
+  view.querySelector('[data-go-vpn]')?.addEventListener('click', () => {
+    if (window.__VPN_STANDALONE__?.navigate) window.__VPN_STANDALONE__.navigate('vpn');
+    else navigate('vpn');
+  });
   view.querySelector('[data-reload]')?.addEventListener('click', async () => {
     await refreshPage();
     if (tab === 'mikrotik' && selectedRouterId) await loadRouterRoutes();
@@ -342,7 +345,14 @@ export async function render(view) {
   content.addEventListener('click', async (e) => {
     const btn = e.target.closest('button');
     if (!btn) return;
-    if (btn.matches('[data-go-devices]')) { navigate('devices'); return; }
+    if (btn.matches('[data-go-devices]')) {
+      if (window.__VPN_STANDALONE__?.nmsUrl) {
+        window.open(`${window.__VPN_STANDALONE__.nmsUrl}/#/devices`, '_blank', 'noopener');
+      } else {
+        navigate('devices');
+      }
+      return;
+    }
     if (btn.matches('[data-load-router]')) { await loadRouterRoutes(); return; }
 
     const vrToggle = btn.dataset.vrToggle;

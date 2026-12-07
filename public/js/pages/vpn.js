@@ -375,7 +375,10 @@ export async function render(view) {
     if (tab === 'mikrotik' && selectedRouterId && !routerData && !routerLoading) loadRouterVpn();
   });
 
-  view.querySelector('[data-go-routing]')?.addEventListener('click', () => navigate('routing'));
+  view.querySelector('[data-go-routing]')?.addEventListener('click', () => {
+    if (window.__VPN_STANDALONE__?.navigate) window.__VPN_STANDALONE__.navigate('routing');
+    else navigate('routing');
+  });
   view.querySelector('[data-reload]')?.addEventListener('click', async () => {
     await refreshPage();
     if (tab === 'mikrotik' && selectedRouterId) await loadRouterVpn();
@@ -394,7 +397,14 @@ export async function render(view) {
   content.addEventListener('click', async (e) => {
     const btn = e.target.closest('button');
     if (!btn) return;
-    if (btn.matches('[data-go-devices]')) { navigate('devices'); return; }
+    if (btn.matches('[data-go-devices]')) {
+      if (window.__VPN_STANDALONE__?.nmsUrl) {
+        window.open(`${window.__VPN_STANDALONE__.nmsUrl}/#/devices`, '_blank', 'noopener');
+      } else {
+        navigate('devices');
+      }
+      return;
+    }
     if (btn.matches('[data-toggle-psk]')) { showPsk = !showPsk; draw(); return; }
     if (btn.matches('[data-copy-psk]')) { copyText(overview?.vps?.psk || '', 'IPsec PSK disalin.'); return; }
     if (btn.matches('[data-load-router]')) { await loadRouterVpn(); return; }

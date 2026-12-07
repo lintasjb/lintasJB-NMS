@@ -20,8 +20,6 @@ const PAGE_LOADERS = {
   faults: () => import('./pages/faults.js'),
   attenuation: () => import('./pages/attenuation.js'),
   devices: () => import('./pages/devices.js'),
-  vpn: () => import('./pages/vpn.js'),
-  routing: () => import('./pages/routing.js'),
   transfer: () => import('./pages/transfer.js'),
   settings: () => import('./pages/settings.js'),
   admin: () => import('./pages/admin.js'),
@@ -243,7 +241,6 @@ function updateShell() {
 
   const canOperate = ['superadmin', 'admin', 'operator'].includes(user.role);
   for (const el of document.querySelectorAll('[data-operator-only]')) el.classList.toggle('hidden', !canOperate);
-  if (!canOperate && ['vpn', 'routing'].includes(currentView())) navigate('dashboard');
 
   const license = state.license || {};
   setText('[data-license-plan]', String(license.planLabel || license.plan || 'TRIAL').toUpperCase());

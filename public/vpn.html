@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#060b14" />
+  <meta name="description" content="lintasJB VPN & Routing — Management VPN L2TP/IPsec VPS, PPP MikroTik RouterOS, dan Static Route." />
+  <title>lintasJB VPN &amp; Routing — Network Operations</title>
+  <link rel="icon" href="/assets/lintasjb-mark.png" type="image/png" />
+  <link rel="stylesheet" href="/css/app.css" />
+</head>
+<body>
+  <!-- ===================== SVG SPRITE ===================== -->
+  <svg xmlns="http://www.w3.org/2000/svg" class="svg-sprite" aria-hidden="true">
+    <symbol id="i-logo" viewBox="0 0 32 32"><path d="M7 25c0-7 4-11 11-11h7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M7 18c0-4.5 2.5-7 7-7h4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" opacity=".6"/><circle cx="7" cy="25" r="2.6" fill="currentColor"/><circle cx="25" cy="14" r="2.6" fill="currentColor"/><circle cx="18" cy="11" r="1.7" fill="currentColor" opacity=".7"/></symbol>
+    <symbol id="i-network" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M12 7.5V13M12 13 6.5 17M12 13l5.5 4"/></symbol>
+    <symbol id="i-router" viewBox="0 0 24 24"><rect x="3" y="13" width="18" height="8" rx="2"/><path d="M7 17h.01M11 17h.01"/><path d="m12 13-4-8M12 13l4-8"/><path d="M8 5h.01M16 5h.01"/></symbol>
+    <symbol id="i-alert-triangle" viewBox="0 0 24 24"><path d="m10.3 3.9-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3.1l-8-14a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5L20 6"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 15H6L5 6M10 11v6M14 11v6"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M17 3a2.8 2.8 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3Z"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 15v2"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></symbol>
+    <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01M11 6.5h4M11 17.5h4"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="m6 4 14 8-14 8V4Z"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M7 3v6h8V3M7 21v-7h10v7"/></symbol>
+    <symbol id="i-git-branch" viewBox="0 0 24 24"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></symbol>
+    <symbol id="i-alert-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+    <symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+    <symbol id="i-x-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m11 12 10-10M17 6l3 3M14 9l3 3"/></symbol>
+    <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M13 4l-2 16"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+    <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5"/></symbol>
+    <symbol id="i-warning" viewBox="0 0 24 24"><path d="M12 2 1 21h22L12 2Z"/><path d="M12 9v5M12 17h.01"/></symbol>
+  </svg>
+
+  <!-- ===================== AUTH ===================== -->
+  <section id="auth-screen" class="auth">
+    <div class="auth-visual">
+      <div class="auth-glow auth-glow--1"></div>
+      <div class="auth-glow auth-glow--2"></div>
+      <div class="fiber-lines" aria-hidden="true">
+        <svg viewBox="0 0 900 900" preserveAspectRatio="none">
+          <path class="fiber-line f1" d="M-50 680 C 180 560 260 760 480 620 S 760 430 960 520"/>
+          <path class="fiber-line f2" d="M-50 740 C 200 640 300 820 520 680 S 780 520 960 590"/>
+          <path class="fiber-line f3" d="M-50 610 C 220 500 330 700 540 560 S 790 370 960 450"/>
+          <circle class="fiber-dot d1" r="4"/><circle class="fiber-dot d2" r="3"/><circle class="fiber-dot d3" r="3.5"/>
+        </svg>
+      </div>
+      <div class="auth-brand">
+        <img data-logo src="/assets/lintasjb-mark.png" alt="lintasJB" />
+        <div>
+          <div class="auth-brand__name">lintasJB <span>VPN</span></div>
+          <div class="auth-brand__tag" data-brand-tagline>VPN Tunnel &amp; Static Routing</div>
+        </div>
+      </div>
+      <div class="auth-copy">
+        <span class="eyebrow"><span class="pulse-dot"></span> Subdomain Khusus Tunnel &amp; Routing</span>
+        <h1>Kendali VPN L2TP &amp;<br /><em>Static Routing</em> terpisah.</h1>
+        <p>Portal terdedikasi untuk mengelola tunnel L2TP/IPsec VPS, PPP Secret MikroTik RouterOS, dan tabel static route subnet jaringan Anda.</p>
+        <ul class="auth-features">
+          <li><span class="af-ico"><svg class="icon"><use href="#i-shield"/></svg></span><div><b>VPN Server VPS (L2TP/IPsec)</b><small>Alokasi tunnel IP statis 192.168.77.x per project dengan script otomatis MikroTik.</small></div></li>
+          <li><span class="af-ico"><svg class="icon"><use href="#i-route"/></svg></span><div><b>Static Route Kernel VPS</b><small>Terapkan rute subnet ONT/OLT ke tunnel VPN secara persisten.</small></div></li>
+          <li><span class="af-ico"><svg class="icon"><use href="#i-router"/></svg></span><div><b>PPP &amp; /ip/route RouterOS</b><small>Pantau sesi aktif, PPP Secret, dan tabel routing MikroTik milik project Anda.</small></div></li>
+        </ul>
+      </div>
+      <div class="auth-metrics">
+        <div><b>L2TP/IPsec</b><span>Tunnel VPS</span></div>
+        <div><b>Isolasi</b><span>Per project</span></div>
+        <div><b>RouterOS</b><span>REST &amp; API</span></div>
+      </div>
+      <div class="auth-credit">© 2026 lintasJB · Portal VPN &amp; Routing</div>
+    </div>
+
+    <div class="auth-panel">
+      <div class="auth-card">
+        <div class="auth-card__head">
+          <span class="auth-card__company"><img class="company-logo-plate" src="/assets/lintasjb-logo-full.png" alt="PT Lintas Jaringan Bersama" /></span>
+          <div class="auth-logo-mobile"><img data-logo src="/assets/lintasjb-mark.png" alt="lintasJB" /><span>lintasJB VPN</span></div>
+          <h2>Masuk Portal VPN &amp; Routing</h2>
+          <p>Gunakan akun operator atau administrator lintasJB NMS Anda.</p>
+        </div>
+
+        <form id="login-form" class="auth-form" autocomplete="on">
+          <label class="field">
+            <span>Email atau username</span>
+            <div class="input-wrap"><svg class="icon"><use href="#i-user"/></svg><input name="email" type="text" placeholder="admin@lintasjb.id" autocomplete="username" required /></div>
+          </label>
+          <label class="field">
+            <span>Password</span>
+            <div class="input-wrap"><svg class="icon"><use href="#i-lock"/></svg><input name="password" type="password" placeholder="••••••••" autocomplete="current-password" required /><button type="button" class="input-action" data-toggle-password aria-label="Tampilkan password"><svg class="icon"><use href="#i-eye"/></svg></button></div>
+          </label>
+          <div class="auth-row">
+            <label class="check"><input type="checkbox" name="remember" checked /><span>Ingat saya</span></label>
+            <a class="link-btn" href="https://nms.lintasjb.com" data-nms-link>Buka NMS utama</a>
+          </div>
+          <div class="auth-error hidden" data-auth-error></div>
+          <button class="btn btn-primary btn-lg btn-block" type="submit"><span>Masuk ke Portal VPN</span><svg class="icon"><use href="#i-chevron-right"/></svg></button>
+        </form>
+
+        <div class="auth-card__foot">
+          <span><svg class="icon"><use href="#i-shield"/></svg> Akun NMS terhubung</span>
+          <span><svg class="icon"><use href="#i-database"/></svg> Multi-tenant</span>
+          <span><svg class="icon"><use href="#i-route"/></svg> Kernel VPS</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== APP SHELL ===================== -->
+  <div id="app" class="app hidden">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <a href="#/vpn" class="brand" data-nav="vpn">
+          <img data-logo src="/assets/lintasjb-mark.png" alt="lintasJB" />
+          <span class="brand-text"><b data-company>lintasJB</b><small>VPN &amp; Routing</small></span>
+        </a>
+        <button class="icon-btn sidebar-collapse" id="sidebar-collapse" title="Collapse sidebar"><svg class="icon"><use href="#i-chevron-right"/></svg></button>
+      </div>
+      <div class="sidebar-project">
+        <span class="sp-label">PROJECT AKTIF</span>
+        <div class="sp-name" data-project-name>—</div>
+        <div class="sp-meta"><span>Isolasi per project</span></div>
+      </div>
+      <nav class="nav">
+        <span class="nav-label">VPN &amp; Jaringan</span>
+        <a class="nav-item" data-nav="vpn"><svg class="icon"><use href="#i-shield"/></svg><span>Management VPN</span></a>
+        <a class="nav-item" data-nav="routing"><svg class="icon"><use href="#i-route"/></svg><span>Routing</span></a>
+        <span class="nav-label">Aplikasi Utama</span>
+        <a class="nav-item" href="https://nms.lintasjb.com" data-nms-link><svg class="icon"><use href="#i-external"/></svg><span>Buka lintasJB NMS</span></a>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="sidebar-user">
+          <div class="avatar" data-user-initials>AD</div>
+          <div class="su-info"><b data-user-name>Administrator</b><span data-user-role>Superadmin</span></div>
+          <button class="icon-btn" data-user-menu aria-label="Menu pengguna"><svg class="icon"><use href="#i-more"/></svg></button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="shell">
+      <header class="topbar">
+        <button class="icon-btn mobile-menu" id="mobile-menu" aria-label="Menu"><svg class="icon"><use href="#i-menu"/></svg></button>
+        <div class="page-heading">
+          <h1 id="page-title">Management VPN</h1>
+          <p id="page-subtitle">VPN L2TP/IPsec Server VPS dan PPP/VPN MikroTik RouterOS</p>
+        </div>
+        <div class="topbar-actions">
+          <label class="project-select">
+            <span class="ps-ico"><svg class="icon"><use href="#i-git-branch"/></svg></span>
+            <select id="project-select" aria-label="Pilih project"></select>
+            <svg class="icon ps-chev"><use href="#i-chevron-down"/></svg>
+          </label>
+          <a class="btn btn-soft btn-sm" href="https://nms.lintasjb.com" data-nms-link title="Kembali ke lintasJB NMS"><svg class="icon"><use href="#i-external"/></svg><span>NMS</span></a>
+          <div class="topbar-divider"></div>
+          <button class="user-chip" data-user-menu>
+            <span class="avatar" data-user-initials>AD</span>
+            <span class="uc-text"><b data-user-name>Administrator</b><small data-user-role>Superadmin</small></span>
+            <svg class="icon"><use href="#i-chevron-down"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <main id="view" class="view"></main>
+    </div>
+  </div>
+
+  <!-- ===================== OVERLAYS ===================== -->
+  <div id="modal-root"></div>
+  <div id="drawer-root"></div>
+  <div id="toast-root" class="toast-root"></div>
+  <div id="boot-screen" class="boot-screen hidden">
+    <div class="boot-logo"><img data-logo src="/assets/lintasjb-mark.png" alt="lintasJB" /></div>
+    <div class="boot-spinner"></div>
+    <p>Menyiapkan Portal VPN &amp; Routing…</p>
+  </div>
+
+  <script type="module" src="/js/vpn-app.js"></script>
+</body>
+</html>
