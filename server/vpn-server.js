@@ -2,7 +2,7 @@ import 'dotenv/config';
 import crypto from 'node:crypto';
 import express from 'express';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { getDb, saveNow, setStoreRole, DATA_DIR, VPN_DB_FILE } from './lib/store.js';
 import {
   checkPassword,
@@ -223,9 +223,7 @@ export function createVpnApp() {
   return app;
 }
 
-const isEntrypoint = process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url;
-
-if (isEntrypoint) {
+if (process.env.VPN_NO_LISTEN !== '1') {
   const PORT = Number(process.env.VPN_PORT || process.env.PORT) || 8788;
   const app = createVpnApp();
   getDb();
