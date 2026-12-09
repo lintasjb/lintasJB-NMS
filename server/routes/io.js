@@ -10,6 +10,7 @@ import { pushActivity, uid } from '../lib/faults.js';
 import { emitEvent } from '../lib/events.js';
 import { BASEMAPS } from '../basemaps.js';
 import { propagateNetworkStatus } from '../lib/topology.js';
+import { syncProjectTopologyLinks } from '../lib/fault-correlator.js';
 import { asyncHandler, cleanText, httpError, requireFields, resolveProject, visibleProjects } from './helpers.js';
 
 const router = express.Router();
@@ -484,6 +485,7 @@ router.post(
       db.cables.push(cable);
       createdCables.push(cable);
     }
+    syncProjectTopologyLinks(db, project.id, { maxSnapMeters: 100 });
     propagateNetworkStatus(db, [project.id]);
     pushActivity(db, {
       userId: req.user.id,

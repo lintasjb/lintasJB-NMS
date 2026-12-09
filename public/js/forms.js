@@ -184,12 +184,27 @@ export function openNodeModal({ node = null, latlng = null, type: presetType = '
   });
 }
 
+function nearestNodeForPoint(point, maxMeters = 150, skipId = '') {
+  if (!Array.isArray(point) || point.length < 2) return null;
+  let best = null;
+  for (const n of state.nodes || []) {
+    if (n.id === skipId) continue;
+    const d = pathLength([point, [n.lat, n.lng]]);
+    if (d <= maxMeters && (!best || d < best.d)) best = { node: n, d };
+  }
+  return best?.node || null;
+}
+
 export function openCableModal({ cable = null, fromNodeId = '', toNodeId = '', path = null, onSaved } = {}) {
   const editing = Boolean(cable);
   const initialType = cable?.type || 'distribution';
   let routePath = path && path.length >= 2 ? path : cable?.path || null;
-  const from = cable?.fromNodeId || fromNodeId || '';
-  const to = cable?.toNodeId || toNodeId || '';
+  let from = cable?.fromNodeId || fromNodeId || '';
+  let to = cable?.toNodeId || toNodeId || '';
+  if (!editing && routePath?.length >= 2) {
+    if (!from) from = nearestNodeForPoint(routePath[0], 150, to)?.id || '';
+    if (!to) to = nearestNodeForPoint(routePath[routePath.length - 1], 150, from)?.id || '';
+  }
   const color = cable?.color || cableMeta(initialType).color;
   const anim = cable?.animation?.type || 'flow';
   const speed = cable?.animation?.speed || 1;
@@ -606,10 +621,10 @@ export function openCableDrawer(cable, { onEdit } = {}) {
       <div class="grow">
         <b style="font-size:14px">${esc(cable.name)}</b>
         <div class="muted" style="font-size:10.5px">${esc(meta.label)} · ${esc(cable.code || '—')}</div>
-        <div style="margin-top:6px">${statusPill(cable.status, CABLE_STATUS)}</div>
+        <div style="margin-top:6px">${statusPill(cable.status, CABLE_STATUS)}${!fault && cable.connectivity === 'isolated' ? ` <span class="pill pill--warn" title="Terputus dari hulu${cable.upstreamFaultSourceName ? `: ${esc(cable.upstreamFaultSourceName)}` : ''}">Terputus hulu</span>` : ''}</div>
       </div>
     </div>
-    ${fault ? `<div class="awg mb-2"><b>${esc(fault.title)}</b><br>${esc(fault.description || '')}<br><span class="mono">Putus di ${fmt.km(fault.distanceM)} · ${fmt.coord(fault.point?.[0], fault.point?.[1])}</span></div>` : ''}
+    ${fault ? `<div class="awg mb-2"><b>${esc(fault.title)}</b><br>${esc(fault.description || '')}<br><span class="mono">Putus di ${fmt.km(fault.distanceM)} · ${fmt.coord(fault.point?.[0], fault.point?.[1])}</span></div>` : !fault && cable.connectivity === 'isolated' ? `<div class="awg mb-2"><b>Jalur hulu terputus</b><br>Tidak ada aliran optik dari sumber${cable.upstreamFaultSourceName ? ` (penyebab: ${esc(cable.upstreamFaultSourceName)})` : ''}.</div>` : ''}
     <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:12px">
       <button class="btn btn-xs btn-soft" data-fly>${icon('crosshair')} Fokus di peta</button>
       <button class="btn btn-xs ${fault ? 'btn-danger' : 'btn-soft'}" data-locate>${icon('crosshair')} ${fault ? 'Lihat gangguan' : 'Fault locator'}</button>

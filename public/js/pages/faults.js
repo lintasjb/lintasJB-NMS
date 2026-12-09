@@ -16,7 +16,7 @@ const SOURCES = {
   posgis: 'POSGIS (geodesic)',
   otdr: 'OTDR',
   manual: 'Manual / lapangan',
-  auto: 'Monitoring otomatis',
+  auto: 'Deteksi otomatis',
   genieacs: 'GenieACS',
   hioso: 'OLT HiOSO',
   mikrotik: 'MikroTik',

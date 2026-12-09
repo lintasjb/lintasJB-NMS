@@ -20,6 +20,7 @@ import {
 } from '../lib/faults.js';
 import { pathLength, pointAtDistance, formatDistance } from '../lib/geo.js';
 import { propagateNetworkStatus } from '../lib/topology.js';
+import { correlateProjectFaults, syncProjectTopologyLinks } from '../lib/fault-correlator.js';
 import { emitEvent } from '../lib/events.js';
 import { cloneProject, createProject } from '../lib/projects.js';
 import { projectGenieCache } from '../lib/genieacs-config.js';
@@ -629,7 +630,10 @@ router.post(
     node.createdAt = new Date().toISOString();
     node.updatedAt = new Date().toISOString();
     db.nodes.push(node);
-    propagateNetworkStatus(db, [project.id]);
+    correlateProjectFaults(db, [project.id], {
+      autoCableFault: db.settings?.monitor?.autoCableFault !== false,
+      source: 'auto',
+    });
     pushActivity(db, {
       userId: req.user.id,
       userName: req.user.name,
@@ -657,8 +661,32 @@ router.put(
     if (!project) throw httpError(404, 'Project node tidak ditemukan.');
     const next = nodeFromBody(req.body, project, node);
     assertParent(db, next.parentId, project.id, node.id);
-    Object.assign(node, next, { updatedAt: new Date().toISOString() });
-    propagateNetworkStatus(db, [project.id]);
+    const moved = Number(next.lat) !== Number(node.lat) || Number(next.lng) !== Number(node.lng);
+    const stamp = new Date().toISOString();
+    Object.assign(node, next, { updatedAt: stamp });
+    if (moved) {
+      const pt = [Number(node.lat.toFixed(7)), Number(node.lng.toFixed(7))];
+      for (const cable of db.cables || []) {
+        if (cable.projectId !== project.id || !Array.isArray(cable.path) || !cable.path.length) continue;
+        let touched = false;
+        if (cable.fromNodeId === node.id) {
+          cable.path[0] = pt;
+          touched = true;
+        }
+        if (cable.toNodeId === node.id) {
+          cable.path[cable.path.length - 1] = pt;
+          touched = true;
+        }
+        if (touched) {
+          cable.lengthM = Math.round(pathLength(cable.path));
+          cable.updatedAt = stamp;
+        }
+      }
+    }
+    correlateProjectFaults(db, [project.id], {
+      autoCableFault: db.settings?.monitor?.autoCableFault !== false,
+      source: 'auto',
+    });
     pushActivity(db, {
       userId: req.user.id,
       userName: req.user.name,
@@ -713,7 +741,10 @@ router.post(
     }
     const affectedProjects = [...new Set(nodes.map((n) => n.projectId).filter(Boolean))];
     const connected = removeNodes(db, nodes);
-    propagateNetworkStatus(db, affectedProjects);
+    correlateProjectFaults(db, affectedProjects, {
+      autoCableFault: db.settings?.monitor?.autoCableFault !== false,
+      source: 'auto',
+    });
     const names = nodes.slice(0, 5).map((n) => n.name).join(', ');
     pushActivity(db, {
       userId: req.user.id,
@@ -739,7 +770,10 @@ router.delete(
     const node = db.nodes.find((n) => n.id === req.params.id);
     if (!node) throw httpError(404, 'Node tidak ditemukan.');
     const connected = removeNodes(db, [node]);
-    propagateNetworkStatus(db, [node.projectId]);
+    correlateProjectFaults(db, [node.projectId], {
+      autoCableFault: db.settings?.monitor?.autoCableFault !== false,
+      source: 'auto',
+    });
     pushActivity(db, {
       userId: req.user.id,
       userName: req.user.name,
@@ -782,7 +816,10 @@ router.post(
     cable.createdAt = new Date().toISOString();
     cable.updatedAt = new Date().toISOString();
     db.cables.push(cable);
-    propagateNetworkStatus(db, [project.id]);
+    correlateProjectFaults(db, [project.id], {
+      autoCableFault: db.settings?.monitor?.autoCableFault !== false,
+      source: 'auto',
+    });
     pushActivity(db, {
       userId: req.user.id,
       userName: req.user.name,
@@ -809,7 +846,10 @@ router.put(
     const project = db.projects.find((p) => p.id === cable.projectId);
     const next = cableFromBody(db, req.body, project, cable);
     Object.assign(cable, next, { updatedAt: new Date().toISOString() });
-    propagateNetworkStatus(db, [cable.projectId]);
+    correlateProjectFaults(db, [cable.projectId], {
+      autoCableFault: db.settings?.monitor?.autoCableFault !== false,
+      source: 'auto',
+    });
     pushActivity(db, {
       userId: req.user.id,
       userName: req.user.name,
@@ -840,7 +880,10 @@ router.delete(
       activeFault.notes = 'Kabel dihapus.';
     }
     db.cables = db.cables.filter((c) => c.id !== cable.id);
-    propagateNetworkStatus(db, [cable.projectId]);
+    correlateProjectFaults(db, [cable.projectId], {
+      autoCableFault: db.settings?.monitor?.autoCableFault !== false,
+      source: 'auto',
+    });
     pushActivity(db, {
       userId: req.user.id,
       userName: req.user.name,
@@ -902,7 +945,7 @@ router.post(
       totalM: total,
       distanceM,
       nearest: nearestOdp || nearestAny,
-      downstream: downstreamNodes(db, cable.projectId, cable.toNodeId),
+      downstream: downstreamNodes(db, cable.projectId, cable.toNodeId, { cable }),
       locator: 'POSGIS local geodesic engine',
     });
   })
@@ -1096,6 +1139,21 @@ router.get(
       })
       .slice(0, Math.min(300, Number(req.query.limit) || 80));
     res.json({ activity: items });
+  })
+);
+
+router.post(
+  '/topology/sync',
+  requireAuth,
+  blockDemo,
+  requireRole('superadmin', 'admin', 'operator'),
+  asyncHandler(async (req, res) => {
+    const db = getDb();
+    const project = resolveProject(req, { required: true });
+    const summary = syncProjectTopologyLinks(db, project.id, { user: req.user });
+    save();
+    emitEvent('node:changed', { projectId: project.id, action: 'topology-sync' });
+    res.json({ ok: true, ...summary });
   })
 );
 

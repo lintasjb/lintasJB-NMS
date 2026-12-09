@@ -9,8 +9,9 @@ import {
   setProjectGenieCache,
 } from './lib/genieacs-config.js';
 import { emitEvent } from './lib/events.js';
-import { createAlarm, resolveAlarmByKey, createFault, repairFault } from './lib/faults.js';
+import { createAlarm, resolveAlarmByKey } from './lib/faults.js';
 import { propagateNetworkStatus } from './lib/topology.js';
+import { correlateProjectFaults } from './lib/fault-correlator.js';
 import * as genieacs from './adapters/genieacs.js';
 import * as hioso from './adapters/hioso.js';
 import * as mikrotik from './adapters/mikrotik.js';
@@ -43,59 +44,24 @@ function raise(db, data, created) {
   return res.alarm;
 }
 
-/** Group offline ONT nodes by direct parent (ODP/closure) and create an auto cable fault. */
-function correlateCableFaults(db, projectIds, createdFaults, settings) {
-  if (!settings.monitor?.autoCableFault) return;
-  for (const projectId of projectIds) {
-    const projectNodes = db.nodes.filter((n) => n.projectId === projectId);
-    const offlineOnts = projectNodes.filter((n) => n.type === 'ont' && n.status === 'offline');
-    const groups = new Map();
-    for (const ont of offlineOnts) {
-      if (!ont.parentId) continue;
-      if (!groups.has(ont.parentId)) groups.set(ont.parentId, []);
-      groups.get(ont.parentId).push(ont);
-    }
-    for (const [parentId, onts] of groups) {
-      if (onts.length < 2) continue;
-      const dedupeKey = `auto:${parentId}`;
-      const existingFault = db.faults.find(
-        (f) => f.dedupeKey === dedupeKey && f.status === 'active'
-      );
-      if (existingFault) continue;
-      const parent = projectNodes.find((n) => n.id === parentId);
-      const cable = db.cables.find(
-        (c) => c.projectId === projectId && c.toNodeId === parentId && c.status !== 'fault'
-      );
-      if (!cable) continue;
-      const result = createFault(db, {
-        cable,
-        ratio: 0.55,
-        source: 'genieacs',
-        severity: 'critical',
-        dedupeKey,
-        title: `Dugaan kabel putus menuju ${parent?.name || cable.name}`,
-        description: `${onts.length} ONT di ${parent?.name || 'ODP'} offline bersamaan. Sistem mengkorelasikan gangguan pada ${cable.name}.`,
-      });
-      createdFaults.push(result.fault);
+function collectRebootingSerials(db) {
+  const serials = new Set();
+  for (const project of db.projects || []) {
+    const cache = projectGenieCache(db, project.id);
+    for (const d of cache?.devices || []) {
+      if (d?.rebooting && d?.serial) serials.add(normKey(d.serial));
     }
   }
+  return serials;
 }
 
-/** Resolve auto faults whose parent no longer has >=2 offline ONTs. */
-function resolveRecoveredFaults(db, settings) {
-  if (!settings.monitor?.autoCableFault) return;
-  const now = nowIso();
-  for (const fault of db.faults) {
-    if (fault.status !== 'active' || !fault.dedupeKey?.startsWith('auto:')) continue;
-    const parentId = fault.dedupeKey.slice(5);
-    const offline = db.nodes.filter(
-      (n) => n.projectId === fault.projectId && n.parentId === parentId && n.type === 'ont' && n.status === 'offline'
-    );
-    if (offline.length < 2) {
-      fault.autoResolvedAt = now;
-      repairFault(db, fault, { silent: false });
-    }
-  }
+function correlateCableFaults(db, projectIds, createdFaults, settings) {
+  correlateProjectFaults(db, projectIds, {
+    autoCableFault: settings.monitor?.autoCableFault !== false,
+    createdFaults,
+    rebootingSerials: collectRebootingSerials(db),
+    source: 'genieacs',
+  });
 }
 
 async function pollGenieacs(db, settings, result, created) {
@@ -204,10 +170,6 @@ async function pollGenieacs(db, settings, result, created) {
     }
   }
 
-  if (affectedProjects.size) {
-    correlateCableFaults(db, affectedProjects, result.createdFaults, settings);
-    resolveRecoveredFaults(db, settings);
-  }
   result.genieacs = {
     projects: targets.length,
     total: totalDevices,
@@ -299,10 +261,6 @@ async function pollOlts(db, settings, result, created) {
         } else {
           resolveAlarmByKey(db, nodeKey);
         }
-      }
-      if (projectIds.size) {
-        correlateCableFaults(db, [...projectIds], result.createdFaults, settings);
-        resolveRecoveredFaults(db, settings);
       }
       const site = olt.siteNodeId ? db.nodes.find((n) => n.id === olt.siteNodeId) : null;
       if (site && site.status !== 'fault') site.status = 'online';
@@ -456,16 +414,18 @@ export async function runMonitor(reason = 'manual', { force = false } = {}) {
     await pollGenieacs(db, settings, result, created);
     await pollOlts(db, settings, result, created);
     await pollRouters(db, settings, result, created);
-    // Korelasi kabel putus tetap dijalankan walau sebagian perangkat gagal
-    // dihubungi, selama ada ONT offline yang tersimpan di database.
+    // Korelasi gangguan 3 lapis tetap dijalankan setelah semua poller selesai.
     const projectIds = [...new Set(db.nodes.map((n) => n.projectId).filter(Boolean))];
     correlateCableFaults(db, projectIds, result.createdFaults, settings);
-    resolveRecoveredFaults(db, settings);
-    // Propagasi topologi: perangkat pasif mengikuti gangguan hulu & kabel rute putus.
+    // Propagasi topologi: perangkat & kabel pasif mengikuti gangguan hulu.
     const topo = propagateNetworkStatus(db, projectIds, { at: result.at });
     result.topology = topo.results;
-    if (topo.changedNodeIds.length) {
-      emitEvent('nodes', { source: 'topology', affectedNodeIds: topo.changedNodeIds });
+    if (topo.changedNodeIds.length || topo.changedCableIds?.length) {
+      emitEvent('nodes', {
+        source: 'topology',
+        affectedNodeIds: topo.changedNodeIds,
+        affectedCableIds: topo.changedCableIds || [],
+      });
     }
     db.cache.lastMonitorAt = result.at;
     db.cache.monitorError = result.errors.length ? result.errors.join(' | ') : null;

@@ -1,6 +1,7 @@
 import { pointAtDistance, pathLength, formatDistance, formatCoord } from './geo.js';
 import { emitEvent } from './events.js';
 import { randomToken } from './secret.js';
+import { buildOrientedGraph, isUpstreamNeighbor, orientPair } from './topology.js';
 
 export function uid(prefix = 'id') {
   return `${prefix}_${randomToken(9).replace(/[-_]/g, '').slice(0, 14)}`;
@@ -80,32 +81,47 @@ export function resolveAlarmsByFault(db, faultId) {
 }
 
 /**
- * BFS downstream from a node using cable direction (from -> to).
- * Used to list affected ONTs when a cable is cut.
+ * BFS downstream from a node or cut cable using source-oriented FTTH graph
+ * (handles both `from -> to`, reversed `to -> from` cables, and `parentId` links).
  */
-export function downstreamNodes(db, projectId, startNodeId) {
-  if (!startNodeId) return [];
+export function downstreamNodes(db, projectId, startNodeId, { cable = null, includeStart = false } = {}) {
   const nodes = db.nodes.filter((n) => n.projectId === projectId);
-  const byId = new Map(nodes.map((n) => [n.id, n]));
-  const adjacency = new Map();
-  for (const cable of db.cables.filter((c) => c.projectId === projectId)) {
-    if (!cable.fromNodeId || !cable.toNodeId) continue;
-    if (!adjacency.has(cable.fromNodeId)) adjacency.set(cable.fromNodeId, []);
-    adjacency.get(cable.fromNodeId).push(cable);
+  const cables = (db.cables || []).filter((c) => c.projectId === projectId);
+  const splices = (db.splices || []).filter((s) => s.projectId === projectId);
+  const { byId, edges, depth } = buildOrientedGraph(nodes, cables, [], splices);
+
+  let rootId = startNodeId;
+  let blockNeighborId = null;
+  if (cable) {
+    const from = cable.fromNodeId ? byId.get(cable.fromNodeId) : null;
+    const to = cable.toNodeId ? byId.get(cable.toNodeId) : null;
+    const { upstream, downstream } = orientPair(from, to, depth);
+    rootId = downstream?.id || to?.id || from?.id || startNodeId;
+    blockNeighborId = upstream?.id || null;
   }
-  const seen = new Set([startNodeId]);
-  const queue = [startNodeId];
+  if (!rootId || !byId.has(rootId)) return [];
+
+  const seen = new Set([rootId]);
+  if (blockNeighborId) seen.add(blockNeighborId);
+  const queue = [rootId];
   const result = [];
+  if (cable || includeStart) {
+    const startNode = byId.get(rootId);
+    if (startNode) result.push(startNode);
+  }
   while (queue.length && result.length < 2000) {
-    const current = queue.shift();
-    for (const cable of adjacency.get(current) || []) {
-      const next = cable.toNodeId;
-      if (!next || seen.has(next)) continue;
-      seen.add(next);
-      if (byId.has(next)) {
-        result.push(byId.get(next));
-        queue.push(next);
-      }
+    const currentId = queue.shift();
+    const curNode = byId.get(currentId);
+    for (const e of edges.get(currentId) || []) {
+      const nextId = e.neighbor;
+      if (!nextId || seen.has(nextId)) continue;
+      const nextNode = byId.get(nextId);
+      if (!nextNode) continue;
+      // Hanya turun ke hilir (lawan arah dari isUpstreamNeighbor).
+      if (!isUpstreamNeighbor(nextNode, curNode, depth)) continue;
+      seen.add(nextId);
+      result.push(nextNode);
+      queue.push(nextId);
     }
   }
   return result;
@@ -130,20 +146,23 @@ export function createFault(db, {
   cable,
   distanceM,
   ratio,
+  type = null,
   source = 'manual',
   severity = 'critical',
   title,
   description,
   node = null,
+  point: explicitPoint = null,
   dedupeKey = null,
   user = null,
   silent = false,
+  preserveNodeStatus = false,
 }) {
   const now = new Date().toISOString();
-  let point = null;
+  let point = Array.isArray(explicitPoint) && explicitPoint.length >= 2 ? explicitPoint : null;
   let totalM = cable ? cable.lengthM || pathLength(cable.path) : 0;
   let along = 0;
-  if (cable) {
+  if (cable && !point) {
     if (Array.isArray(cable.path) && cable.path.length) {
       const target = Number.isFinite(Number(distanceM))
         ? Number(distanceM)
@@ -159,23 +178,27 @@ export function createFault(db, {
       const to = db.nodes.find((n) => n.id === cable.toNodeId);
       if (from && to) point = [(from.lat + to.lat) / 2, (from.lng + to.lng) / 2];
     }
-  } else if (node) {
+  } else if (!point && node) {
     point = [node.lat, node.lng];
   }
   if (!point) throw new Error('Tidak dapat menentukan titik gangguan.');
 
+  const impactedTypes = new Set(['ont', 'odp', 'odc', 'closure']);
   const affected = cable
-    ? downstreamNodes(db, cable.projectId, cable.toNodeId).filter((n) => n.type === 'ont' || n.type === 'odp')
-    : [];
+    ? downstreamNodes(db, cable.projectId, cable.toNodeId, { cable }).filter((n) => impactedTypes.has(n.type))
+    : node && ['odp', 'odc', 'closure', 'olt', 'router', 'pop'].includes(node.type)
+      ? downstreamNodes(db, node.projectId, node.id).filter((n) => impactedTypes.has(n.type))
+      : [];
   const affectedIds = affected.map((n) => n.id);
   const projectId = cable?.projectId || node?.projectId || null;
+  const faultType = type || (cable ? 'cut' : ['odp', 'odc', 'closure'].includes(node?.type) ? 'splitter' : 'device');
 
   const fault = {
     id: uid('flt'),
     projectId,
     cableId: cable?.id || null,
     nodeId: node?.id || null,
-    type: cable ? 'cut' : 'device',
+    type: faultType,
     source,
     severity,
     status: 'active',
@@ -187,7 +210,9 @@ export function createFault(db, {
       title ||
       (cable
         ? `Kabel ${cable.name} terdeteksi putus`
-        : `Gangguan perangkat ${node?.name || ''}`),
+        : faultType === 'splitter'
+          ? `Splitter bermasalah: ${node?.name || ''}`
+          : `Gangguan perangkat ${node?.name || ''}`),
     description:
       description ||
       (cable
@@ -205,7 +230,7 @@ export function createFault(db, {
     cable.faultId = fault.id;
     cable.updatedAt = now;
   }
-  if (node) {
+  if (node && !preserveNodeStatus) {
     node.status = node.type === 'ont' ? 'offline' : 'critical';
     node.updatedAt = now;
   }
@@ -213,7 +238,7 @@ export function createFault(db, {
   const { alarm, created } = createAlarm(db, {
     projectId,
     severity,
-    category: cable ? 'fault' : 'device',
+    category: cable ? 'fault' : faultType === 'splitter' ? 'splitter' : 'device',
     title: fault.title,
     message: `${fault.description}${affected.length ? ` • ${affected.length} node terdampak.` : ''}`,
     nodeId: node?.id || null,
@@ -227,7 +252,7 @@ export function createFault(db, {
     userId: user?.id,
     userName: user?.name,
     projectId,
-    action: cable ? 'fault.cut' : 'fault.device',
+    action: cable ? 'fault.cut' : faultType === 'splitter' ? 'fault.splitter' : 'fault.device',
     detail: fault.title,
   });
 
@@ -261,6 +286,14 @@ export function repairFault(db, fault, { user = null, silent = false } = {}) {
     if (n && n.status === 'offline') {
       n.status = 'online';
       n.updatedAt = now;
+    }
+  }
+  if (fault.dedupeKey?.startsWith('auto:splice:')) {
+    const spliceId = fault.dedupeKey.slice('auto:splice:'.length);
+    const splice = (db.splices || []).find((s) => s.id === spliceId);
+    if (splice && splice.status === 'issue') {
+      splice.status = 'done';
+      splice.updatedAt = now;
     }
   }
   resolveAlarmsByFault(db, fault.id);

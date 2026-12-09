@@ -57,6 +57,7 @@ export async function render(view) {
       <button class="mt-btn" data-tip="Edit rute kabel" data-action="edit-route">${icon('edit')}</button>
       <button class="mt-btn" data-tip="Tambah sambungan serat" data-action="add-splice">${icon('link')}</button>
       ${canEditNodes ? `<button class="mt-btn" data-tip="Pindahkan titik node" data-action="move-node">${icon('pin')}</button>` : ''}
+      ${canEditNodes ? `<button class="mt-btn" data-tip="Sinkronkan alur topologi & deteksi gangguan" data-action="sync-topology">${icon('activity')}</button>` : ''}
       <div class="mt-sep"></div>
       <button class="mt-btn" data-tip="Lokasi saya" data-action="locate">${icon('navigation')}</button>
       <button class="mt-btn" data-tip="Ambil titik koordinat" data-action="coordinate">${icon('crosshair')}</button>
@@ -314,10 +315,15 @@ export async function render(view) {
         ],
       });
     };
-    ctl.startDrawCable({ color: '#22d3ee', onChange: update, onFinish: (path) => {
+    ctl.startDrawCable({ color: '#22d3ee', onChange: update, onFinish: (path, meta = {}) => {
       toolbar.querySelector('[data-action="draw"]')?.classList.remove('active');
       clearDrawbar();
-      openCableModal({ path, onSaved: () => {} });
+      openCableModal({
+        path,
+        fromNodeId: meta.fromNodeId || '',
+        toNodeId: meta.toNodeId || '',
+        onSaved: () => {},
+      });
     } });
     update([]);
   };
@@ -670,6 +676,17 @@ export async function render(view) {
         else page?.requestFullscreen?.().then(() => ctl.invalidate()).catch(() => toast.warn('Fullscreen ditolak', 'Browser tidak mengizinkan mode fullscreen.'));
       } else if (action === 'cycle-bm') {
         cycleBasemap();
+      } else if (action === 'sync-topology') {
+        try {
+          const res = await api.post('/topology/sync', { projectId: state.projectId });
+          toast.success(
+            'Topologi disinkronkan',
+            `Kabel tertaut: ${res.linkedCables || 0} · Parent dilengkapi: ${res.inferredParents || 0} · Gangguan baru: ${res.createdFaults || 0}.`
+          );
+          requestRefresh();
+        } catch (err) {
+          errorToast(err);
+        }
       } else if (action === 'all-layers') {
         for (const type of Object.keys(NODE_TYPES)) state.filters.nodes[type] = true;
         for (const type of Object.keys(CABLE_TYPES)) state.filters.cables[type] = true;

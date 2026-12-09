@@ -6,6 +6,7 @@ import { getDb, save } from '../lib/store.js';
 import { requireAuth, requireRole } from '../lib/auth.js';
 import { pushActivity, uid } from '../lib/faults.js';
 import { emitEvent } from '../lib/events.js';
+import { correlateProjectFaults } from '../lib/fault-correlator.js';
 import {
   asyncHandler,
   clampNumber,
@@ -78,6 +79,10 @@ router.post(
     };
     if (!db.splices) db.splices = [];
     db.splices.push(splice);
+    correlateProjectFaults(db, [project.id], {
+      autoCableFault: db.settings?.monitor?.autoCableFault !== false,
+      source: 'auto',
+    });
     pushActivity(db, {
       userId: req.user.id,
       userName: req.user.name,
@@ -102,6 +107,10 @@ router.put(
     if (!splice) throw httpError(404, 'Sambungan tidak ditemukan.');
     const next = payload(db, req.body || {}, splice.projectId, splice);
     Object.assign(splice, next, { updatedAt: new Date().toISOString() });
+    correlateProjectFaults(db, [splice.projectId], {
+      autoCableFault: db.settings?.monitor?.autoCableFault !== false,
+      source: 'auto',
+    });
     pushActivity(db, {
       userId: req.user.id,
       userName: req.user.name,
@@ -125,6 +134,10 @@ router.delete(
     const splice = (db.splices || []).find((s) => s.id === req.params.id);
     if (!splice) throw httpError(404, 'Sambungan tidak ditemukan.');
     db.splices = (db.splices || []).filter((s) => s.id !== splice.id);
+    correlateProjectFaults(db, [splice.projectId], {
+      autoCableFault: db.settings?.monitor?.autoCableFault !== false,
+      source: 'auto',
+    });
     pushActivity(db, {
       userId: req.user.id,
       userName: req.user.name,

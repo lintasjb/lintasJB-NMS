@@ -207,14 +207,21 @@ export function createMap(container, options = {}) {
   function cablePopup(cable) {
     const m = cableMeta(cable.type);
     const fault = faultForCable(cable.id);
-    return `<div style="min-width:205px">
+    const isolated = !fault && cable.connectivity === 'isolated';
+    const from = cable.fromNodeId ? state.nodes.find((n) => n.id === cable.fromNodeId) : null;
+    const to = cable.toNodeId ? state.nodes.find((n) => n.id === cable.toNodeId) : null;
+    const up = cable.flowDirection === 'reverse' ? to : from;
+    const down = cable.flowDirection === 'reverse' ? from : to;
+    const flowText = up && down ? `${esc(up.name)} → ${esc(down.name)}` : 'Belum terhubung ke 2 node';
+    return `<div style="min-width:215px">
       <div class="row" style="gap:7px">
         <span class="cell-icon" style="color:${cable.color || m.color};width:24px;height:24px">${icon(m.icon)}</span>
         <div><b style="font-size:12px">${esc(cable.name)}</b><div style="font-size:9.5px;color:#8ba0bd">${esc(m.label)} · ${esc(cable.code || '—')}</div></div>
       </div>
-      <div class="row" style="margin-top:8px;gap:10px;font-size:9.5px;color:#8ba0bd">
+      <div class="popup-kv" style="margin-top:6px"><span>Alur optik</span><b>${flowText}</b></div>
+      <div class="row" style="margin-top:6px;gap:10px;font-size:9.5px;color:#8ba0bd">
         <span>${fmt.km(cable.lengthM)}</span><span>${Number(cable.fiberCount) || 0} core</span>
-        ${fault ? '<span style="color:#ff7f95">GANGGUAN</span>' : ''}
+        ${fault ? '<span style="color:#ff7f95">PUTUS / GANGGUAN</span>' : isolated ? `<span style="color:#fb923c">TERPUTUS HULU${cable.upstreamFaultSourceName ? ` (${esc(cable.upstreamFaultSourceName)})` : ''}</span>` : ''}
       </div>
       <button class="btn btn-xs btn-primary" style="margin-top:9px" data-open-cable="${esc(cable.id)}">Detail kabel</button>
     </div>`;
@@ -226,7 +233,15 @@ export function createMap(container, options = {}) {
       if (state.filters.nodes[node.type] === false) continue;
       const meta = nodeMeta(node.type);
       const fault = faultForNode(node.id);
-      const html = `<div class="node-marker type-${esc(node.type)} st-${esc(node.status)} ${fault ? 'is-fault' : ''}" style="--node-color:${meta.color}">
+      const cls = [
+        'node-marker',
+        `type-${esc(node.type)}`,
+        `st-${esc(node.status)}`,
+        fault ? 'is-fault' : '',
+        node.connectivity === 'isolated' ? 'is-isolated' : '',
+        node.connectivity === 'unconnected' ? 'is-unconnected' : '',
+      ].filter(Boolean).join(' ');
+      const html = `<div class="${cls}" style="--node-color:${meta.color}">
         <div class="nm-halo"></div>
         <div class="nm-icon">${icon(meta.icon)}</div>
         <div class="nm-status ${esc(node.status)}"></div>
@@ -292,11 +307,12 @@ export function createMap(container, options = {}) {
       if (state.filters.cables[cable.type] === false) continue;
       if (!Array.isArray(cable.path) || cable.path.length < 2) continue;
       const fault = faultForCable(cable.id);
+      const isolated = !fault && cable.connectivity === 'isolated';
       const color = cable.color || cableMeta(cable.type).color;
       const weight = WEIGHT[cable.type] || 3;
       const anim = cable.animation?.type || 'flow';
       const speed = Number(cable.animation?.speed) || 1;
-      const reverse = Boolean(cable.animation?.reverse);
+      const reverse = Boolean(cable.animation?.reverse) !== (cable.flowDirection === 'reverse');
 
       const casing = L.polyline(cable.path, {
         pane: 'cablesPane',
@@ -309,7 +325,7 @@ export function createMap(container, options = {}) {
       casing.addTo(layers.cables);
 
       const GLOW_TYPES = new Set(['glow', 'glowflow', 'comet', 'laser', 'rainbow', 'breath']);
-      if (GLOW_TYPES.has(anim) && !fault && cable.status !== 'planned' && cable.status !== 'decommissioned') {
+      if (GLOW_TYPES.has(anim) && !fault && !isolated && cable.status !== 'planned' && cable.status !== 'decommissioned') {
         const haloClass = ['cable-glow-halo', ['glow', 'glowflow', 'breath'].includes(anim) ? 'cable-glow-breath' : '']
           .filter(Boolean).join(' ');
         const halo = L.polyline(cable.path, {
@@ -326,13 +342,14 @@ export function createMap(container, options = {}) {
       }
 
       const classes = cableAnimClasses(anim, { reverse, fault: Boolean(fault) }).split(' ');
+      if (isolated) classes.push('cable-isolated');
       if (cable.status === 'planned' || cable.status === 'decommissioned') classes.push('cable-dim');
 
       const line = L.polyline(cable.path, {
         pane: 'cablesPane',
-        color: fault ? '#ff3355' : color,
+        color: fault ? '#ff3355' : isolated ? '#fb923c' : color,
         weight,
-        opacity: fault ? 1 : cable.status === 'planned' ? 0.5 : 0.92,
+        opacity: fault ? 1 : isolated ? 0.65 : cable.status === 'planned' ? 0.5 : 0.92,
         dashArray: cable.status === 'planned' ? '7 8' : null,
         className: classes.join(' '),
         interactive: true,
@@ -377,7 +394,7 @@ export function createMap(container, options = {}) {
         });
       });
       hit.bindTooltip(
-        `<b>${esc(cable.name)}</b><br><span style="color:#8ba0bd">${esc(cableMeta(cable.type).label)} · ${fmt.km(cable.lengthM)}${fault ? ' · GANGGUAN' : ''}</span>`,
+        `<b>${esc(cable.name)}</b><br><span style="color:#8ba0bd">${esc(cableMeta(cable.type).label)} · ${fmt.km(cable.lengthM)}${fault ? ' · GANGGUAN' : isolated ? ' · TERPUTUS HULU' : ''}</span>`,
         { sticky: true, direction: 'top', opacity: 1 }
       );
     }
@@ -387,9 +404,17 @@ export function createMap(container, options = {}) {
     layers.faults.clearLayers();
     if (!state.filters.faults) return;
     for (const fault of state.faults.filter((f) => f.status === 'active' && Array.isArray(f.point))) {
+      const fNode = fault.nodeId ? state.nodes.find((n) => n.id === fault.nodeId) : null;
+      const badgeText = fault.type === 'splitter'
+        ? 'SPLITTER RUSAK'
+        : fault.type === 'splice'
+          ? 'SAMBUNGAN BERMASALAH'
+          : fault.type === 'device'
+            ? (fNode?.type === 'ont' ? 'ONT MATI' : 'GANGGUAN PERANGKAT')
+            : `PUTUS · ${fmt.km(fault.distanceM)}`;
       const html = `<div class="fault-marker">
         <div class="fm-rings"><div class="fm-core">${icon('alert-triangle')}</div></div>
-        <div class="fm-label">${esc(fault.type === 'device' ? 'GANGGUAN PERANGKAT' : `PUTUS · ${fmt.km(fault.distanceM)}`)}</div>
+        <div class="fm-label">${esc(badgeText)}</div>
       </div>`;
       const marker = L.marker(fault.point, {
         icon: L.divIcon({ className: 'fault-marker-wrap', html, iconSize: [0, 0], iconAnchor: [0, 0] }),
@@ -855,25 +880,48 @@ export function createMap(container, options = {}) {
     return surface;
   }
 
+  function snapVisibleNode(latlng, radiusPx = 18) {
+    if (!latlng) return null;
+    const targetPt = map.latLngToContainerPoint(latlng);
+    let best = null;
+    for (const node of state.nodes) {
+      if (state.filters.nodes[node.type] === false) continue;
+      const nodePt = map.latLngToContainerPoint([node.lat, node.lng]);
+      const dist = Math.hypot(nodePt.x - targetPt.x, nodePt.y - targetPt.y);
+      if (dist <= radiusPx && (!best || dist < best.dist)) best = { node, dist };
+    }
+    return best?.node || null;
+  }
+
   function startDrawCable({ color = '#22d3ee', onChange, onFinish } = {}) {
     cancelPick();
     cancelRoutePick({ silent: true });
     cancelEditRoute({ silent: true });
     cancelMoveNode({ silent: true });
     if (drawState) cancelDrawCable();
-    drawState = { path: [], color, onChange, onFinish };
+    drawState = { path: [], nodeIds: [], color, onChange, onFinish };
     container.classList.add('mode-draw-cable');
     map.getContainer().style.cursor = 'crosshair';
     map.doubleClickZoom.disable();
     drawState.moveHandler = (event) => {
       if (!drawState?.path.length) return;
       redrawDraft();
-      const path = [...drawState.path, [event.latlng.lat, event.latlng.lng]];
+      const snapped = snapVisibleNode(event.latlng);
+      const tipPt = snapped ? [snapped.lat, snapped.lng] : [event.latlng.lat, event.latlng.lng];
+      const path = [...drawState.path, tipPt];
       L.polyline(path.slice(-2), { pane: 'cablesPane', color: drawState.color, weight: 2, opacity: 0.45, dashArray: '5 6', interactive: false }).addTo(layers.draw);
+      if (snapped) {
+        L.circleMarker(tipPt, { radius: 8, color: '#a3e635', weight: 2, fillOpacity: 0.15, interactive: false }).addTo(layers.draw);
+      }
     };
     drawState.surface = bindTapSurface((latlng) => {
       if (!drawState) return;
-      drawState.path.push([Number(latlng.lat.toFixed(7)), Number(latlng.lng.toFixed(7))]);
+      const snapped = snapVisibleNode(latlng);
+      const pt = snapped
+        ? [Number(snapped.lat.toFixed(7)), Number(snapped.lng.toFixed(7))]
+        : [Number(latlng.lat.toFixed(7)), Number(latlng.lng.toFixed(7))];
+      drawState.path.push(pt);
+      drawState.nodeIds.push(snapped?.id || '');
       redrawDraft();
     });
     map.on('mousemove', drawState.moveHandler);
@@ -883,6 +931,7 @@ export function createMap(container, options = {}) {
   function undoDrawPoint() {
     if (!drawState?.path.length) return;
     drawState.path.pop();
+    drawState.nodeIds.pop();
     redrawDraft();
   }
 
@@ -890,9 +939,11 @@ export function createMap(container, options = {}) {
     if (!drawState) return false;
     if (drawState.path.length < 2) return false;
     const path = [...drawState.path];
+    const fromNodeId = drawState.nodeIds[0] || '';
+    const toNodeId = drawState.nodeIds[drawState.nodeIds.length - 1] || '';
     const cb = drawState.onFinish;
     cleanupDraw();
-    cb?.(path);
+    cb?.(path, { fromNodeId, toNodeId });
     return true;
   }
 
