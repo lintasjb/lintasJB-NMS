@@ -335,8 +335,16 @@ export function correlateProjectFaults(
       }
     }
 
-    // Re-evaluasi propagasi dan pemulihan sebelum deteksi ONT individu
-    // sehingga ONT di hilir kabel/splitter putus tidak ikut memicu fault ONT.
+    // Pulihkan fault hulu yang sudah normal terlebih dahulu agar Tier 3 langsung
+    // mendeteksi ONT individual yang masih mati pada siklus yang sama.
+    resolveRecoveredProjectFaults(db, projectId, {
+      autoCableFault,
+      rebootingSerials,
+      silent,
+    });
+
+    // Re-evaluasi propagasi sebelum deteksi ONT individu sehingga ONT di hilir
+    // kabel/splitter putus tidak ikut memicu fault ONT.
     propagateProject(db, projectId);
     const coveredAfter = collectUpstreamCoveredNodes(db, projectId);
 
@@ -376,14 +384,6 @@ export function correlateProjectFaults(
       keys.byNode.add(ont.id);
     }
 
-    // ------------------------------------------------------------------
-    // Pemulihan Otomatis Fault Lama / Pulih
-    // ------------------------------------------------------------------
-    resolveRecoveredProjectFaults(db, projectId, {
-      autoCableFault,
-      rebootingSerials,
-      silent,
-    });
     propagateProject(db, projectId);
   }
 }
